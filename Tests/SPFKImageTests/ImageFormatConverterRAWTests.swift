@@ -107,6 +107,70 @@ final class ImageFormatConverterRAWTests: BinTestCase {
         #expect(difference < 0.01, "mean difference \(difference)")
     }
 
+    // MARK: - File orientation
+
+    private func convertToJPEG(
+        _ input: URL,
+        named name: String,
+        fileOrientation: OrientationEdit,
+        orientation: OrientationEdit = .up,
+        adjustments: ImageAdjustmentDescription? = nil
+    ) async throws -> (source: ImageConversionSource, output: URL) {
+        let source = ImageConversionSource(
+            input: input,
+            output: bin.appendingPathComponent(name).appendingPathExtension("jpg"),
+            options: ImageConversionOptions(format: UTType.jpeg.identifier),
+            adjustments: adjustments,
+            orientation: orientation,
+            fileOrientation: fileOrientation
+        )
+        return (source, try await ImageFormatConverter(source: source).convert().output)
+    }
+
+    /// The displayed size of `url`, its own tag applied.
+    private func displayedSize(_ url: URL) throws -> ImageFormatConverter.PixelSize {
+        let written = try properties(url)
+        return try ImageFormatConverter.displayedSize(
+            width: #require(written[kCGImagePropertyPixelWidth as String] as? Int),
+            height: #require(written[kCGImagePropertyPixelHeight as String] as? Int),
+            orientation: written[kCGImagePropertyOrientation as String] as? Int ?? 1
+        )
+    }
+
+    @Test func aFileOrientationRendersTheOutputTurned() async throws {
+        let input = try sample("DSCF3303.RAF")
+        let stored = try writtenSize(input)
+        try #require(try properties(input)[kCGImagePropertyOrientation as String] as? Int ?? 1 == 1)
+
+        let (source, output) = try await convertToJPEG(input, named: "right", fileOrientation: .right)
+
+        #expect(source.rendersEdits)
+        #expect(try properties(output)[kCGImagePropertyOrientation as String] as? Int ?? 1 == 1)
+        #expect(try writtenSize(output) == ImageFormatConverter.PixelSize(width: stored.height, height: stored.width))
+    }
+
+    @Test func aPendingEditComposesAfterTheFileOrientation() async throws {
+        let input = try sample("DSCF3303.RAF")
+        let stored = try writtenSize(input)
+        let composed = OrientationEdit.right.applied(toFileOrientation: OrientationEdit.right.rawValue)
+        let expected = ImageFormatConverter.displayedSize(width: stored.width, height: stored.height, orientation: composed)
+
+        let (_, output) = try await convertToJPEG(input, named: "right-right", fileOrientation: .right, orientation: .right)
+
+        #expect(composed == 3)
+        #expect(try displayedSize(output) == expected)
+    }
+
+    @Test func anAdjustedRAWDevelopsInTheFileOrientation() async throws {
+        let input = try sample("DSCF3303.RAF")
+        let stored = try writtenSize(input)
+
+        let (_, output) = try await convertToJPEG(input, named: "darker-right", fileOrientation: .right, adjustments: Self.darker)
+
+        #expect(try properties(output)[kCGImagePropertyOrientation as String] as? Int ?? 1 == 1)
+        #expect(try writtenSize(output) == ImageFormatConverter.PixelSize(width: stored.height, height: stored.width))
+    }
+
     // MARK: - Memory
 
     /// One at a time: a 24 MP develop's working set is near 2 GB, so a concurrent window, or a heavy suite

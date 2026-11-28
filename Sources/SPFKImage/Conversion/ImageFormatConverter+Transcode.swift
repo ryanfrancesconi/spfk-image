@@ -77,7 +77,7 @@ extension ImageFormatConverter {
         }
 
         var options: [CFString: Any] = [
-            kCGImagePropertyOrientation: properties[kCGImagePropertyOrientation as String] as? Int ?? 1,
+            kCGImagePropertyOrientation: source.inputOrientation(properties).rawValue,
         ]
 
         if source.options.metadata == .copyAllExceptLocation {

@@ -12,8 +12,13 @@ extension ImageFormatConverter {
     /// in the source's color space when it is RGB or gray and sRGB otherwise. An adjusted RAW is developed
     /// through ``RAWDevelop`` before the crop.
     func renderedImage(_ imageSource: CGImageSource, index: Int, properties: [String: Any], size: PixelSize?) throws -> CGImage {
-        let upright = CIImage(cgImageSource: imageSource, index: index, options: [.applyOrientationProperty: true])
+        let upright = if let fileOrientation = source.fileOrientation {
+            fileOrientation.apply(to: CIImage(cgImageSource: imageSource, index: index, options: nil))
+        } else {
+            CIImage(cgImageSource: imageSource, index: index, options: [.applyOrientationProperty: true])
+        }
         let adjusted: CIImage
+        let developOptions = RAWDevelop.Options(orientation: source.fileOrientation)
 
         if source.developsRAW, RAWDevelop.isRAW(imageSource) {
             // The develop reads the file's main image. Its output is upright with `upright`'s extent.
@@ -25,13 +30,14 @@ extension ImageFormatConverter {
                     developed = try RAWDevelop.develop(
                         contentsOf: source.input,
                         adjustments: adjustments,
-                        decoderVersion: source.rawDecoderVersion
+                        decoderVersion: source.rawDecoderVersion,
+                        options: developOptions
                     )
                 } catch let RAWDevelopError.unsupportedDecoderVersion(version) {
                     Log.error(
                         "\(source.input.lastPathComponent) was adjusted with RAW decoder version \(version), which this Mac does not offer; using the default"
                     )
-                    developed = try RAWDevelop.develop(contentsOf: source.input, adjustments: adjustments)
+                    developed = try RAWDevelop.develop(contentsOf: source.input, adjustments: adjustments, options: developOptions)
                 }
             } catch {
                 Log.error("RAW develop failed for \(source.input.lastPathComponent): \(error)")
@@ -131,7 +137,7 @@ extension ImageFormatConverter {
             Self.addGainMaps(
                 from: imageSource,
                 index: index,
-                before: Self.fileOrientation(properties),
+                before: source.inputOrientation(properties),
                 crop: source.crop,
                 orientation: source.orientation,
                 to: destination
@@ -141,10 +147,6 @@ extension ImageFormatConverter {
         guard CGImageDestinationFinalize(destination) else { throw ImageConversionError.encodeFailed(type.identifier) }
     }
 
-    static func fileOrientation(_ properties: [String: Any]) -> OrientationEdit {
-        OrientationEdit(rawValue: properties[kCGImagePropertyOrientation as String] as? Int ?? 1) ?? .up
-    }
-
     /// The written size in EXIF when it differs from the source's displayed size, and the face regions moved
     /// with the pixels whenever they were turned or cropped.
     func fitMetadata(_ metadata: CGMutableImageMetadata, properties: [String: Any], written: PixelSize) {
@@ -152,7 +154,7 @@ extension ImageFormatConverter {
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int
         else { return }
 
-        let before = Self.fileOrientation(properties)
+        let before = source.inputOrientation(properties)
         let displayed = Self.displayedSize(width: width, height: height, orientation: source.displayedOrientation(fileOrientation: before.rawValue))
 
         if written != displayed {
@@ -164,7 +166,7 @@ extension ImageFormatConverter {
 
     /// The face regions moved with pixels that were drawn upright from a tagged file, cropped or turned.
     func remapRegions(_ metadata: CGMutableImageMetadata, properties: [String: Any], written: PixelSize) {
-        let before = Self.fileOrientation(properties)
+        let before = source.inputOrientation(properties)
 
         guard let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int,

@@ -100,7 +100,7 @@ extension ImageFormatConverter {
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int
         else { throw ImageConversionError.unreadable(source.input) }
 
-        let fileOrientation = properties[kCGImagePropertyOrientation as String] as? Int ?? 1
+        let fileOrientation = source.inputOrientation(properties).rawValue
         let orientation = source.displayedOrientation(fileOrientation: fileOrientation)
         let displayed = source.displayedSize(width: width, height: height, fileOrientation: fileOrientation)
         let limited = Self.limitedSize(displayed, maxPixelSize: source.options.maxPixelSize)

@@ -3,6 +3,7 @@
 import CoreImage
 import Foundation
 import ImageIO
+import SPFKBase
 import UniformTypeIdentifiers
 
 /// Develops a RAW file through `CIRAWFilter`, with Exposure, Temperature, Tint and Noise Reduction
@@ -19,13 +20,14 @@ public struct RAWDevelop: Sendable {
 
         public var isDraft: Bool
 
-        /// False develops the stored, unoriented pixels.
-        public var appliesFileOrientation: Bool
+        /// The orientation to develop in, absolute against the stored pixels: nil is the file's own tag,
+        /// `.up` the stored pixels as they are.
+        public var orientation: OrientationEdit?
 
-        public init(scaleFactor: Double = 1, isDraft: Bool = false, appliesFileOrientation: Bool = true) {
+        public init(scaleFactor: Double = 1, isDraft: Bool = false, orientation: OrientationEdit? = nil) {
             self.scaleFactor = Self.limit(scaleFactor)
             self.isDraft = isDraft
-            self.appliesFileOrientation = appliesFileOrientation
+            self.orientation = orientation
         }
 
         private static func limit(_ value: Double) -> Double {
@@ -33,8 +35,8 @@ public struct RAWDevelop: Sendable {
         }
     }
 
-    /// A developed image, upright unless the options say otherwise, and the adjustments the develop
-    /// did not take.
+    /// A developed image, in the file's own orientation unless the options name another, and the
+    /// adjustments the develop did not take.
     public struct Developed: Sendable {
         public let image: CIImage
         public let remaining: ImageAdjustmentDescription

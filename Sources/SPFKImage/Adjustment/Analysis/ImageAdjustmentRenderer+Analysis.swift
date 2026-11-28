@@ -8,14 +8,17 @@ import SPFKBase
 extension ImageAdjustmentRenderer {
     /// `kind` for the file at `url`, analyzed at ``autoAnalysisSize`` over `cropEdit`'s kept area with
     /// `orientation` applied. `nil` when it cannot be decoded. Security-scoped access is the caller's.
+    ///
+    /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
     public static func autoAdjustments(
         contentsOf url: URL,
         orientation: OrientationEdit = .up,
         cropEdit: CropEdit = CropEdit(),
-        kind: ImageAutoAdjustment = .adjust
+        kind: ImageAutoAdjustment = .adjust,
+        fileOrientation: OrientationEdit? = nil
     ) async -> ImageAdjustmentDescription? {
         guard let decoded = await StillImageThumbnail.admitted(
-            url: url, maxPixelSize: autoAnalysisSize, allowsEmbeddedThumbnail: false
+            url: url, maxPixelSize: autoAnalysisSize, allowsEmbeddedThumbnail: false, fileOrientation: fileOrientation
         ) else { return nil }
 
         return await kind.analyze(orientation.apply(to: cropEdit.apply(to: CIImage(cgImage: decoded))))
@@ -23,14 +26,16 @@ extension ImageAdjustmentRenderer {
 
     /// The size the file at `url` displays at, its orientation tag applied, read from its header
     /// without decoding. `nil` when it cannot be read. Security-scoped access is the caller's.
-    public static func displayedPixelSize(contentsOf url: URL) -> (width: Int, height: Int)? {
+    ///
+    /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
+    public static func displayedPixelSize(contentsOf url: URL, fileOrientation: OrientationEdit? = nil) -> (width: Int, height: Int)? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
               let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int
         else { return nil }
 
-        let orientation = properties[kCGImagePropertyOrientation as String] as? Int ?? 1
+        let orientation = fileOrientation?.rawValue ?? properties[kCGImagePropertyOrientation as String] as? Int ?? 1
         let size = ImageFormatConverter.displayedSize(width: width, height: height, orientation: orientation)
         return (size.width, size.height)
     }

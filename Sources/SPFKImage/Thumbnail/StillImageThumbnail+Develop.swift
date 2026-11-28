@@ -11,19 +11,26 @@ extension StillImageThumbnail {
     ///
     /// A RAW render blocks its thread on work needing a cooperative thread, so it runs under a
     /// ``BlockingCallLimiter/shared`` slot. A decoder version this system lacks develops with the default.
-    public static func developed(url: URL, maxPixelSize: Int, recipe: StillThumbnailRecipe) async throws -> CGImage {
+    ///
+    /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
+    public static func developed(
+        url: URL,
+        maxPixelSize: Int,
+        recipe: StillThumbnailRecipe,
+        fileOrientation: OrientationEdit? = nil
+    ) async throws -> CGImage {
         try await BlockingCallLimiter.shared.run {
             try Task.checkCancellation()
 
             return try autoreleasepool {
-                try render(url: url, maxPixelSize: maxPixelSize, recipe: recipe)
+                try render(url: url, maxPixelSize: maxPixelSize, recipe: recipe, fileOrientation: fileOrientation)
             }
         }
     }
 
     private static let developContext = CIContext(options: [.cacheIntermediates: false])
 
-    private static func render(url: URL, maxPixelSize: Int, recipe: StillThumbnailRecipe) throws -> CGImage {
+    private static func render(url: URL, maxPixelSize: Int, recipe: StillThumbnailRecipe, fileOrientation: OrientationEdit?) throws -> CGImage {
         let session = try developSession(url: url, decoderVersion: recipe.decoderVersion)
 
         let native = session.nativeSize
@@ -31,7 +38,7 @@ extension StillImageThumbnail {
         guard longSide > 0, maxPixelSize > 0 else { throw RAWDevelopError.developFailed }
 
         let scale = min(1, Double(maxPixelSize) / Double(longSide))
-        let developed = try session.develop(recipe.adjustments, options: RAWDevelop.Options(scaleFactor: scale))
+        let developed = try session.develop(recipe.adjustments, options: RAWDevelop.Options(scaleFactor: scale, orientation: fileOrientation))
 
         let sourceScale = ImageAdjustmentRenderer.sourceScale(
             of: developed.image.extent, fullWidth: Int(native.width), fullHeight: Int(native.height)

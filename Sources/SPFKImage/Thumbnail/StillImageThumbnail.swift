@@ -1,6 +1,7 @@
 // Copyright Ryan Francesconi. All Rights Reserved. Revision History at https://github.com/ryanfrancesconi/spfk-image
 
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import SPFKBase
@@ -12,9 +13,17 @@ import SPFKBase
 public enum StillImageThumbnail {
     /// Decodes `url` with its long edge at most `maxPixelSize`, orientation applied.
     ///
-    /// - Parameter allowsEmbeddedThumbnail: lets ImageIO answer from a thumbnail stored in the
-    ///   file, which it returns at its own size whatever `maxPixelSize` asks for.
-    public static func make(url: URL, maxPixelSize: Int, allowsEmbeddedThumbnail: Bool) -> CGImage? {
+    /// - Parameters:
+    ///   - allowsEmbeddedThumbnail: lets ImageIO answer from a thumbnail stored in the file, which it
+    ///     returns at its own size whatever `maxPixelSize` asks for.
+    ///   - fileOrientation: the orientation the file displays with when it is not its own tag. Ignored
+    ///     for a vector file.
+    public static func make(
+        url: URL,
+        maxPixelSize: Int,
+        allowsEmbeddedThumbnail: Bool,
+        fileOrientation: OrientationEdit? = nil
+    ) -> CGImage? {
         #if os(macOS)
             if rendersThroughNSImage(url) {
                 return SVGImage.render(url: url, maxPixelSize: maxPixelSize)
@@ -22,14 +31,21 @@ public enum StillImageThumbnail {
         #endif
 
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return thumbnail(of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail)
+        return thumbnail(
+            of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail, fileOrientation: fileOrientation
+        )
     }
 
-    /// ``make(url:maxPixelSize:allowsEmbeddedThumbnail:)`` for async code.
+    /// ``make(url:maxPixelSize:allowsEmbeddedThumbnail:fileOrientation:)`` for async code.
     ///
     /// A RAW decode blocks its thread on work needing a cooperative thread, so it runs under a
     /// ``BlockingCallLimiter/shared`` slot; anything else decodes inline. Never call it from the main actor.
-    public static func admitted(url: URL, maxPixelSize: Int, allowsEmbeddedThumbnail: Bool) async -> CGImage? {
+    public static func admitted(
+        url: URL,
+        maxPixelSize: Int,
+        allowsEmbeddedThumbnail: Bool,
+        fileOrientation: OrientationEdit? = nil
+    ) async -> CGImage? {
         #if os(macOS)
             if rendersThroughNSImage(url) {
                 return SVGImage.render(url: url, maxPixelSize: maxPixelSize)
@@ -40,18 +56,29 @@ public enum StillImageThumbnail {
 
         guard RAWDevelop.isRAW(source) else {
             return autoreleasepool {
-                thumbnail(of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail)
+                thumbnail(
+                    of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail,
+                    fileOrientation: fileOrientation
+                )
             }
         }
 
         return await BlockingCallLimiter.shared.run {
             autoreleasepool {
-                thumbnail(of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail)
+                thumbnail(
+                    of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail,
+                    fileOrientation: fileOrientation
+                )
             }
         }
     }
 
-    private static func thumbnail(of source: CGImageSource, maxPixelSize: Int, allowsEmbeddedThumbnail: Bool) -> CGImage? {
+    private static func thumbnail(
+        of source: CGImageSource,
+        maxPixelSize: Int,
+        allowsEmbeddedThumbnail: Bool,
+        fileOrientation: OrientationEdit?
+    ) -> CGImage? {
         let sourceOption = allowsEmbeddedThumbnail
             ? kCGImageSourceCreateThumbnailFromImageIfAbsent
             : kCGImageSourceCreateThumbnailFromImageAlways
@@ -59,10 +86,24 @@ public enum StillImageThumbnail {
         let options: [CFString: Any] = [
             sourceOption: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceCreateThumbnailWithTransform: fileOrientation == nil,
         ]
 
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let fileOrientation, !fileOrientation.isIdentity else { return image }
+
+        return oriented(image, by: fileOrientation)
+    }
+
+    private static let orientingContext = CIContext(options: [.cacheIntermediates: false])
+
+    /// `image`, decoded as stored, turned by `orientation` in its own color space when that is RGB.
+    private static func oriented(_ image: CGImage, by orientation: OrientationEdit) -> CGImage? {
+        let turned = orientation.apply(to: CIImage(cgImage: image))
+        let colorSpace = ImageAdjustmentRenderer.renderColorSpace(for: image)
+        let format: CIFormat = image.bitsPerComponent > 8 ? .RGBA16 : .RGBA8
+
+        return orientingContext.createCGImage(turned, from: turned.extent, format: format, colorSpace: colorSpace, deferred: false)
     }
 
     /// The stored pixel dimensions, before orientation; for a vector file, the document's size in

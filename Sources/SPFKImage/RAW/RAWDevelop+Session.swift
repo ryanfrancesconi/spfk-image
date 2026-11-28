@@ -3,6 +3,7 @@
 import CoreImage
 import Foundation
 import ImageIO
+import SPFKBase
 
 extension RAWDevelop {
     /// One file's `CIRAWFilter`, held so that a re-develop reuses its decode.
@@ -165,7 +166,7 @@ extension RAWDevelop {
             if filter.scaleFactor != scaleFactor { filter.scaleFactor = scaleFactor }
             if filter.isDraftModeEnabled != options.isDraft { filter.isDraftModeEnabled = options.isDraft }
 
-            let orientation = options.appliesFileOrientation ? fileOrientation : .up
+            let orientation = options.orientation?.cgImagePropertyOrientation ?? fileOrientation
             if filter.orientation != orientation { filter.orientation = orientation }
         }
     }

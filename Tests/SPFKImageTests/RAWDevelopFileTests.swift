@@ -99,7 +99,7 @@ final class RAWDevelopFileTests: BinTestCase {
             #expect(Int(upright.width) == displayed.width)
             #expect(Int(upright.height) == displayed.height)
 
-            let stored = try RAWDevelop.develop(contentsOf: url, options: .init(appliesFileOrientation: false)).image.extent
+            let stored = try RAWDevelop.develop(contentsOf: url, options: .init(orientation: .up)).image.extent
             #expect(Int(stored.width) == width)
             #expect(Int(stored.height) == height)
         }
