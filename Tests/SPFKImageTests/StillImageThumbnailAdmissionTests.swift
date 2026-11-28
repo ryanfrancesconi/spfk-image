@@ -30,7 +30,9 @@ struct StillImageThumbnailAdmissionTests {
         let admitted = try #require(await StillImageThumbnail.admitted(
             url: url, maxPixelSize: 128, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail
         ))
-        let made = StillImageThumbnail.make(url: url, maxPixelSize: 128, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail)
+        let made = await BlockingCallLimiter.shared.run {
+            StillImageThumbnail.make(url: url, maxPixelSize: 128, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail)
+        }
 
         #expect(Self.bytes(admitted) == Self.bytes(made))
     }

@@ -39,7 +39,9 @@ final class StillImageThumbnailDevelopTests: BinTestCase {
         let url = try sample(name)
 
         let image = try await StillImageThumbnail.developed(url: url, maxPixelSize: 128, recipe: recipe())
-        let decoded = try #require(StillImageThumbnail.make(url: url, maxPixelSize: 128, allowsEmbeddedThumbnail: false))
+        let decoded = try #require(await BlockingCallLimiter.shared.run {
+            StillImageThumbnail.make(url: url, maxPixelSize: 128, allowsEmbeddedThumbnail: false)
+        })
 
         #expect(abs(max(image.width, image.height) - 128) <= 1)
 
