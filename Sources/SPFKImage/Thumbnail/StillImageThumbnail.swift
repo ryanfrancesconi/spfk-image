@@ -83,7 +83,7 @@ public enum StillImageThumbnail {
         allowsEmbeddedThumbnail: Bool,
         fileOrientation: OrientationEdit?
     ) -> CGImage? {
-        let sourceOption = allowsEmbeddedThumbnail
+        let sourceOption = allowsEmbeddedThumbnail && hasEmbeddedThumbnail(source) != false
             ? kCGImageSourceCreateThumbnailFromImageIfAbsent
             : kCGImageSourceCreateThumbnailFromImageAlways
 
@@ -97,6 +97,23 @@ public enum StillImageThumbnail {
         guard let fileOrientation, !fileOrientation.isIdentity else { return image }
 
         return oriented(image, by: fileOrientation)
+    }
+
+    /// Whether the file stores a thumbnail for its first image, read from the container without
+    /// decoding; `nil` when the container does not list its images, as JPEG, PNG and TIFF do not.
+    ///
+    /// Asked for an absent embedded thumbnail, ImageIO logs errors before decoding the image. A RAW
+    /// always answers `nil`: its reader can list no thumbnail for a preview it still uses.
+    static func hasEmbeddedThumbnail(_ source: CGImageSource) -> Bool? {
+        guard !RAWDevelop.isRAW(source),
+              let properties = CGImageSourceCopyProperties(source, nil) as? [String: Any],
+              let contents = properties["{FileContents}"] as? [String: Any],
+              let images = contents["Images"] as? [[String: Any]],
+              let first = images.first
+        else { return nil }
+
+        let thumbnails = first["ThumbnailImages"] as? [[String: Any]] ?? []
+        return !thumbnails.isEmpty
     }
 
     private static let orientingContext = CIContext(options: [.cacheIntermediates: false])
