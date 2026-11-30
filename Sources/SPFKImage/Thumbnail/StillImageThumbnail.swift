@@ -39,12 +39,16 @@ public enum StillImageThumbnail {
     /// ``make(url:maxPixelSize:allowsEmbeddedThumbnail:fileOrientation:)`` for async code.
     ///
     /// A RAW decode blocks its thread on work needing a cooperative thread, so it runs under a
-    /// ``BlockingCallLimiter/shared`` slot; anything else decodes inline. Never call it from the main actor.
+    /// `limiter` slot; anything else decodes inline. Never call it from the main actor.
+    ///
+    /// - Parameter limiter: background work passes one of its own, leaving the shared slots to
+    ///   what is on screen.
     public static func admitted(
         url: URL,
         maxPixelSize: Int,
         allowsEmbeddedThumbnail: Bool,
-        fileOrientation: OrientationEdit? = nil
+        fileOrientation: OrientationEdit? = nil,
+        limiter: BlockingCallLimiter = .shared
     ) async -> CGImage? {
         #if os(macOS)
             if rendersThroughNSImage(url) {
@@ -63,7 +67,7 @@ public enum StillImageThumbnail {
             }
         }
 
-        return await BlockingCallLimiter.shared.run {
+        return await limiter.run {
             autoreleasepool {
                 thumbnail(
                     of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail,
