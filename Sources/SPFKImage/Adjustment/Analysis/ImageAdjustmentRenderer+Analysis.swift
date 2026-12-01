@@ -17,11 +17,30 @@ extension ImageAdjustmentRenderer {
         kind: ImageAutoAdjustment = .adjust,
         fileOrientation: OrientationEdit? = nil
     ) async -> ImageAdjustmentDescription? {
-        guard let decoded = await StillImageThumbnail.admitted(
-            url: url, maxPixelSize: autoAnalysisSize, allowsEmbeddedThumbnail: false, fileOrientation: fileOrientation
+        guard let image = await analysisImage(
+            contentsOf: url, orientation: orientation, cropEdit: cropEdit, fileOrientation: fileOrientation
         ) else { return nil }
 
-        return await kind.analyze(orientation.apply(to: cropEdit.apply(to: CIImage(cgImage: decoded))))
+        return await kind.analyze(image)
+    }
+
+    /// The file at `url` decoded with its long edge at most `maxPixelSize`, `cropEdit`'s kept area
+    /// with `orientation` applied: what an analysis of the picture as shown reads. `nil` when it
+    /// cannot be decoded. Security-scoped access is the caller's.
+    ///
+    /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
+    public static func analysisImage(
+        contentsOf url: URL,
+        orientation: OrientationEdit = .up,
+        cropEdit: CropEdit = CropEdit(),
+        fileOrientation: OrientationEdit? = nil,
+        maxPixelSize: Int = autoAnalysisSize
+    ) async -> CIImage? {
+        guard let decoded = await StillImageThumbnail.admitted(
+            url: url, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: false, fileOrientation: fileOrientation
+        ) else { return nil }
+
+        return orientation.apply(to: cropEdit.apply(to: CIImage(cgImage: decoded)))
     }
 
     /// The size the file at `url` displays at, its orientation tag applied, read from its header
