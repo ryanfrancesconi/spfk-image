@@ -58,26 +58,146 @@ struct DominantColorTests {
         #expect(result.color.alpha == 1)
     }
 
-    @Test func largerOfTwoChromaticColorsWins() throws {
+    @Test func largerOfTwoSimilarColorsWins() throws {
         let result = try #require(DominantColor(try striped([(blue, 6), (red, 14)])))
 
         expectClose(result.color, red)
         #expect(abs(result.share - 0.7) < 1e-9)
     }
 
-    @Test func chromaticColorWinsOverALargerNeutral() throws {
-        #expect(0.2 >= DominantColor.minimumChromaticShare)
+    @Test func aColorWinsOverALargerWhite() throws {
         let result = try #require(DominantColor(try striped([(white, 16), (red, 4)])))
 
         expectClose(result.color, red)
     }
 
-    @Test func neutralWinsWhenChromaticShareIsSmall() throws {
-        #expect(0.05 < DominantColor.minimumChromaticShare)
-        let result = try #require(DominantColor(try striped([(white, 19), (red, 1)])))
+    @Test func aSpeckBelowTheShareFloorLoses() throws {
+        let context = try #require(Self.context(width: 20, height: 20))
+        context.setFillColor(white.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        context.setFillColor(red.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let image = try #require(context.makeImage())
 
+        let share = 1.0 / 400
+        let redChroma = DominantColor.chroma(DominantColor.oklab(red))
+        #expect(share < DominantColor.requiredShare(color: redChroma - DominantColor.grayChroma, parameters: .default))
+
+        let result = try #require(DominantColor(image))
         expectClose(result.color, white)
-        #expect(result.clusters.count == 2)
+    }
+
+    /// A cyclist's yellow jacket in a gray-brown tunnel: one vivid cluster at 5% beats the neutrals.
+    @Test func aSmallVividSubjectWinsOverNeutrals() throws {
+        let yellow = try #require(HexColor(string: "D5A536"))
+        let bands: [(color: HexColor, columns: Int)] = try [
+            ("7C6B60", 11), ("978B84", 10), ("514942", 9), ("292220", 6), ("C1BFBE", 2),
+        ].map { (try #require(HexColor(string: $0.0)), $0.1) } + [(yellow, 2)]
+
+        let result = try #require(DominantColor(try striped(bands)))
+        expectClose(result.color, yellow)
+    }
+
+    /// A rider's red jersey on a forest trail: a vivid 1% beats muted gray-greens.
+    @Test func aOnePercentVividSubjectWinsOverMutedNeutrals() throws {
+        let red = try #require(HexColor(string: "BC2C24"))
+        let neutrals = try ["999B89", "777B6D", "51574A", "BDBDB0", "2F312B"].map { try #require(HexColor(string: $0)) }
+        let context = try #require(Self.context(width: 20, height: 20))
+        for (index, color) in neutrals.enumerated() {
+            context.setFillColor(color.cgColor)
+            context.fill(CGRect(x: index * 4, y: 0, width: 4, height: 20))
+        }
+        context.setFillColor(red.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        let image = try #require(context.makeImage())
+
+        let result = try #require(DominantColor(image))
+        expectClose(result.color, red)
+    }
+
+    /// The same trail without the rider comes out as its lightest muted green, not gray.
+    @Test func aMutedPictureReturnsItsMostColorfulLightArea() throws {
+        let bands: [(color: HexColor, columns: Int)] = try [("999B89", 6), ("777B6D", 5), ("51574A", 4), ("BDBDB0", 3), ("2F312B", 2)]
+            .map { (try #require(HexColor(string: $0.0)), $0.1) }
+
+        let result = try #require(DominantColor(try striped(bands)))
+        expectClose(result.color, bands[0].color)
+    }
+
+    @Test func aSnowfieldWithBluishShadowIsWhite() throws {
+        let snow = HexColor(red: 0.97, green: 0.97, blue: 0.98)
+        let shadow = try #require(HexColor(string: "B4BCCB"))
+        #expect(DominantColor.chroma(DominantColor.oklab(shadow)) > DominantColor.chroma(DominantColor.oklab(snow)))
+
+        let result = try #require(DominantColor(try striped([(snow, 15), (shadow, 5)])))
+        expectClose(result.color, snow)
+    }
+
+    @Test func anAllWhitePictureIsWhite() throws {
+        let result = try #require(DominantColor(try striped([(white, 20)])))
+        expectClose(result.color, white)
+    }
+
+    /// A night scene: a near-black field with a few small dim lights stays black.
+    @Test func aNightFieldWithSmallDimLightsIsBlack() throws {
+        let night = HexColor(red: 0.03, green: 0.03, blue: 0.04)
+        let light = HexColor(red: 0.55, green: 0.5, blue: 0.35)
+        let context = try #require(Self.context(width: 20, height: 20))
+        context.setFillColor(night.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        context.setFillColor(light.cgColor)
+        for x in [3, 9, 15] { context.fill(CGRect(x: x, y: 10, width: 1, height: 2)) }
+        let image = try #require(context.makeImage())
+
+        let result = try #require(DominantColor(image))
+        expectClose(result.color, night)
+    }
+
+    /// A subject the clustering splits into two near-identical yellows is judged on their combined
+    /// area, so it beats a red as large as either half.
+    @Test func aSplitSubjectIsJudgedWhole() throws {
+        let yellow = try #require(HexColor(string: "E4B745"))
+        let darkerYellow = try #require(HexColor(string: "BE8D23"))
+        let red = try #require(HexColor(string: "DB2618"))
+        let neutrals = try ["7C6B60", "978B84", "514942"].map { try #require(HexColor(string: $0)) }
+
+        let context = try #require(Self.context(width: 20, height: 20))
+        for (index, color) in neutrals.enumerated() {
+            context.setFillColor(color.cgColor)
+            context.fill(CGRect(x: 0, y: index * 7, width: 20, height: 7))
+        }
+        for (row, color) in [yellow, darkerYellow, red].enumerated() {
+            context.setFillColor(color.cgColor)
+            context.fill(CGRect(x: 0, y: 17 + row, width: 10, height: 1))
+        }
+        let image = try #require(context.makeImage())
+
+        let result = try #require(DominantColor(image))
+        expectClose(result.color, yellow)
+    }
+
+    @Test func aBrightSubjectWinsOverABlackField() throws {
+        let black = HexColor(red: 0.02, green: 0.02, blue: 0.03)
+        let orange = HexColor(red: 0.95, green: 0.55, blue: 0.2)
+        let result = try #require(DominantColor(try striped([(black, 18), (orange, 2)])))
+
+        expectClose(result.color, orange)
+    }
+
+    @Test func anAllBlackPictureIsBlack() throws {
+        let black = HexColor(red: 0.02, green: 0.02, blue: 0.02)
+        let result = try #require(DominantColor(try striped([(black, 20)])))
+
+        expectClose(result.color, black)
+    }
+
+    @Test func aGrayPictureStaysGray() throws {
+        let light = HexColor(red: 0.7, green: 0.7, blue: 0.7)
+        let dark = HexColor(red: 0.4, green: 0.4, blue: 0.4)
+        let result = try #require(DominantColor(try striped([(dark, 12), (light, 8)])))
+
+        #expect(result.color.hsb.saturation < 0.02)
+        #expect([light, dark].contains { abs($0.red - result.color.red) <= 1.0 / 255 })
     }
 
     @Test func transparentPixelsAreIgnored() throws {

@@ -5,11 +5,13 @@ import Foundation
 import SPFKBase
 import simd
 
-/// The color a picture is predominantly, from k-means over its opaque pixels in Oklab.
+/// The color that stands out in a picture: a palette from k-means over its opaque pixels in Oklab,
+/// then a choice among it.
 ///
-/// A chromatic color is preferred: a neutral cluster wins only when the chromatic clusters together
-/// hold less than ``minimumChromaticShare`` of the picture. The same picture always gives the same
-/// result.
+/// Palette clusters of near-identical hue and lightness are pooled, sharing their area and represented
+/// by their most colorful member. A pool's interest is `(color + colorlessInterest)² × lightness² ×
+/// √share`, where color is chroma beyond ``grayChroma``; a pool smaller than its color allows is passed
+/// over, and the most interesting wins. The same picture always gives the same result.
 public struct DominantColor: Sendable, Equatable {
     public struct Cluster: Sendable, Equatable {
         public let color: HexColor
@@ -19,32 +21,116 @@ public struct DominantColor: Sendable, Equatable {
 
     /// The chosen color, opaque.
     public let color: HexColor
-    /// The chosen cluster's share of the opaque pixels.
+    /// The share of the opaque pixels the chosen color's pool covers.
     public let share: Double
-    /// Every cluster, largest share first.
+    /// The picture's palette, largest share first. Spot clusters' shares overlap the others'.
     public let clusters: [Cluster]
 
     /// The long edge, in pixels, a picture is analyzed at.
     public static let analysisSize = 64
     /// Clusters k-means looks for; fewer when the picture has fewer distinct colors.
-    public static let clusterCount = 6
-    /// Oklab chroma below which a cluster counts as neutral.
-    public static let neutralChroma = 0.04
-    /// The chromatic clusters' total share below which the largest cluster wins whatever its chroma.
-    public static let minimumChromaticShare = 0.15
+    public static let clusterCount = 12
+    /// Oklab lightness below which a cluster is near-black, where chroma means little, so it counts as
+    /// gray.
+    public static let nearBlackLightness = 0.2
+    /// The share a colorless cluster needs to be chosen; the need falls linearly with chroma beyond
+    /// ``grayChroma`` to ``vividShare`` at ``vividChroma`` and above.
+    public static let minimumShare = 0.05
+    public static let vividShare = 0.003
+    public static let vividChroma = 0.15
+    /// Chroma that still reads as gray: a snowfield's bluish shadow, a gray-green forest. Interest and
+    /// the share floor count only chroma beyond it.
+    public static let grayChroma = 0.03
+    /// The interest a colorless pool keeps, added to its color, so among grays lightness and area decide.
+    public static let colorlessInterest = 0.04
+    /// Palette clusters pool when both have color and they differ by at most this hue, in degrees,
+    /// and ``poolLightness`` in Oklab lightness.
+    public static let poolHue = 25.0
+    public static let poolLightness = 0.2
+    /// The power of lightness in a pool's interest: a lighter pool stands out more.
+    public static let lightnessWeight = 2.0
+    /// Whether near-black pixels are set aside as one cluster before k-means, so its clusters are
+    /// spent on the rest of the picture.
+    public static let separatesNearBlack = true
+    /// Extra clusters found among only the colorful pixels (chroma at least ``spotChroma``), so a small
+    /// colored spot gets a center of its own; 0 for none. Their shares overlap the area clusters'.
+    public static let spotClusterCount = 3
+    public static let spotChroma = 0.08
+
+    /// The constants above, together, so an evaluation can vary them.
+    public struct Parameters: Sendable, Equatable {
+        public var analysisSize: Int
+        public var clusterCount: Int
+        public var nearBlackLightness: Double
+        public var minimumShare: Double
+        public var vividShare: Double
+        public var vividChroma: Double
+        public var grayChroma: Double
+        public var colorlessInterest: Double
+        public var poolHue: Double
+        public var poolLightness: Double
+        public var lightnessWeight: Double
+        public var separatesNearBlack: Bool
+        public var spotClusterCount: Int
+
+        public static let `default` = Parameters(
+            analysisSize: DominantColor.analysisSize,
+            clusterCount: DominantColor.clusterCount,
+            nearBlackLightness: DominantColor.nearBlackLightness,
+            minimumShare: DominantColor.minimumShare,
+            vividShare: DominantColor.vividShare,
+            vividChroma: DominantColor.vividChroma,
+            grayChroma: DominantColor.grayChroma,
+            colorlessInterest: DominantColor.colorlessInterest,
+            poolHue: DominantColor.poolHue,
+            poolLightness: DominantColor.poolLightness,
+            lightnessWeight: DominantColor.lightnessWeight,
+            separatesNearBlack: DominantColor.separatesNearBlack,
+            spotClusterCount: DominantColor.spotClusterCount
+        )
+
+        public init(
+            analysisSize: Int,
+            clusterCount: Int,
+            nearBlackLightness: Double,
+            minimumShare: Double,
+            vividShare: Double,
+            vividChroma: Double,
+            grayChroma: Double,
+            colorlessInterest: Double,
+            poolHue: Double,
+            poolLightness: Double,
+            lightnessWeight: Double,
+            separatesNearBlack: Bool,
+            spotClusterCount: Int
+        ) {
+            self.analysisSize = analysisSize
+            self.clusterCount = clusterCount
+            self.nearBlackLightness = nearBlackLightness
+            self.minimumShare = minimumShare
+            self.vividShare = vividShare
+            self.vividChroma = vividChroma
+            self.grayChroma = grayChroma
+            self.colorlessInterest = colorlessInterest
+            self.poolHue = poolHue
+            self.poolLightness = poolLightness
+            self.lightnessWeight = lightnessWeight
+            self.separatesNearBlack = separatesNearBlack
+            self.spotClusterCount = spotClusterCount
+        }
+    }
 
     /// `image` analyzed; nil when it has no opaque pixel or cannot be drawn.
-    public init?(_ image: CGImage) {
-        guard let pixels = Self.oklabPixels(of: image), !pixels.isEmpty else { return nil }
+    public init?(_ image: CGImage, parameters: Parameters = .default) {
+        guard let pixels = Self.oklabPixels(of: image, analysisSize: parameters.analysisSize), !pixels.isEmpty else { return nil }
 
-        let clusters = Self.clusters(of: pixels, count: Self.clusterCount)
-        guard let largest = clusters.first else { return nil }
+        let area = parameters.separatesNearBlack
+            ? Self.clusters(of: pixels, count: parameters.clusterCount, nearBlackBelow: parameters.nearBlackLightness)
+            : Self.clusters(of: pixels, count: parameters.clusterCount)
+        let clusters = Self.adding(spots: parameters.spotClusterCount, of: pixels, to: area, parameters: parameters)
+        guard let chosen = Self.choose(from: clusters, parameters: parameters) else { return nil }
 
-        let chromatic = clusters.filter { Self.chroma($0.center) >= Self.neutralChroma }
-        let chromaticShare = chromatic.reduce(0) { $0 + $1.share }
-        let chosen = chromaticShare >= Self.minimumChromaticShare ? chromatic.first ?? largest : largest
-
-        color = Self.hexColor(oklab: chosen.center)
+        color = Self.hexColor(oklab: chosen.representative.center)
         share = chosen.share
         self.clusters = clusters.map { Cluster(color: Self.hexColor(oklab: $0.center), share: $0.share) }
     }
@@ -95,8 +181,8 @@ public struct DominantColor: Sendable, Equatable {
     // MARK: - Pixels
 
     /// `image`'s pixels with alpha above ``OpaquePixelSummary/inkAlphaThreshold``, drawn into sRGB with
-    /// the long edge at most ``analysisSize``, un-premultiplied, in Oklab. Nil when it cannot be drawn.
-    static func oklabPixels(of image: CGImage) -> [SIMD3<Double>]? {
+    /// the long edge at most `analysisSize`, un-premultiplied, in Oklab. Nil when it cannot be drawn.
+    static func oklabPixels(of image: CGImage, analysisSize: Int) -> [SIMD3<Double>]? {
         let longEdge = max(image.width, image.height)
         guard longEdge > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
 

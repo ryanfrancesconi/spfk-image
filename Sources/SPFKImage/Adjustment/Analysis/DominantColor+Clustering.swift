@@ -53,6 +53,43 @@ extension DominantColor {
             .map { Center(center: centers[$0], share: Double(sizes[$0]) / total) }
     }
 
+    /// The near-black pixels as one cluster, and k-means of the rest into at most `count`, with
+    /// shares of the whole picture, largest first.
+    static func clusters(of pixels: [SIMD3<Double>], count: Int, nearBlackBelow lightness: Double) -> [Center] {
+        let lit = pixels.filter { $0.x >= lightness }
+        let dark = pixels.filter { $0.x < lightness }
+        guard !lit.isEmpty, !dark.isEmpty else { return clusters(of: pixels, count: count) }
+
+        let total = Double(pixels.count)
+        let litScale = Double(lit.count) / total
+        let darkCenter = Center(center: dark.reduce(.zero, +) / Double(dark.count), share: Double(dark.count) / total)
+
+        return (clusters(of: lit, count: count).map { Center(center: $0.center, share: $0.share * litScale) } + [darkCenter])
+            .enumerated()
+            .sorted { $0.element.share != $1.element.share ? $0.element.share > $1.element.share : $0.offset < $1.offset }
+            .map(\.element)
+    }
+
+    /// Spot clusters distinct from every area cluster.
+    static let spotSeparation = 0.04
+
+    /// `area` with up to `count` clusters of the lit vivid pixels alone, each a share of the whole
+    /// picture, dropping any within ``spotSeparation`` of a cluster already there.
+    static func adding(spots count: Int, of pixels: [SIMD3<Double>], to area: [Center], parameters: Parameters) -> [Center] {
+        guard count > 0 else { return area }
+        let vivid = pixels.filter { $0.x >= parameters.nearBlackLightness && chroma($0) >= spotChroma }
+        guard !vivid.isEmpty else { return area }
+
+        var merged = area
+        let scale = Double(vivid.count) / Double(pixels.count)
+        for spot in clusters(of: vivid, count: count) where !merged.contains(where: { simd_distance($0.center, spot.center) < spotSeparation }) {
+            merged.append(Center(center: spot.center, share: spot.share * scale))
+        }
+        return merged.enumerated()
+            .sorted { $0.element.share != $1.element.share ? $0.element.share > $1.element.share : $0.offset < $1.offset }
+            .map(\.element)
+    }
+
     private static func nearestCenter(to pixel: SIMD3<Double>, in centers: [SIMD3<Double>]) -> Int {
         var nearest = 0
         var nearestDistance = Double.infinity
