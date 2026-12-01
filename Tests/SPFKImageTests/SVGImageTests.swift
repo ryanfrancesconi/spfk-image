@@ -105,6 +105,22 @@
             #expect(SVGImage.intrinsicSize(of: url) == nil)
         }
 
+        // Both files render without the scan, so a regression returns an image and nothing worse.
+
+        @Test func aFileOverTheInstanceLimitIsNil() throws {
+            let url = try write(SVGReferenceFixtures.tenWideThreeDeep(uses: 30), name: "instances.svg")
+
+            #expect(SVGImage.render(url: url, maxPixelSize: 64) == nil)
+            #expect(SVGImage.intrinsicSize(of: url) == nil)
+        }
+
+        @Test func aPatternLoopIsNil() throws {
+            let url = try write(SVGReferenceFixtures.patternLoop, name: "pattern-loop.svg")
+
+            #expect(SVGImage.render(url: url, maxPixelSize: 64) == nil)
+            #expect(SVGImage.intrinsicSize(of: url) == nil)
+        }
+
         @Test func concurrentRendersMatchSerialOnes() async throws {
             let urls = try (0 ..< 8).map { try twoTone(name: "tone-\($0).svg") }
             let serial = urls.map { SVGImage.render(url: $0, maxPixelSize: 96).flatMap(Self.bytes) }

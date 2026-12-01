@@ -7,7 +7,7 @@
     /// Rasterizes SVG files, which ImageIO cannot read, through `NSImage`.
     ///
     /// Filtered elements and `<foreignObject>` are not drawn, and gzip-compressed `.svgz` is not
-    /// read at all.
+    /// read at all. Nor is a file whose references loop or multiply past a bound.
     public enum SVGImage {
         /// Whether `url` names an SVG this type can read. `.svgz` resolves to the same type but
         /// `NSImage` cannot open it, so it is excluded.
@@ -25,7 +25,7 @@
         /// cannot be read or has no extent.
         public static func intrinsicSize(of url: URL) -> CGSize? {
             autoreleasepool {
-                guard let image = NSImage(contentsOf: url) else { return nil }
+                guard let image = image(at: url) else { return nil }
                 return size(of: image)
             }
         }
@@ -36,7 +36,7 @@
             guard maxPixelSize > 0 else { return nil }
 
             return autoreleasepool {
-                guard let image = NSImage(contentsOf: url),
+                guard let image = image(at: url),
                       let size = size(of: image),
                       let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
                 else { return nil }
@@ -63,6 +63,17 @@
 
                 return context.makeImage()
             }
+        }
+
+        /// An SVG is read once: the data the scan passed is the data `NSImage` opens.
+        private static func image(at url: URL) -> NSImage? {
+            guard isSVG(url) else { return NSImage(contentsOf: url) }
+
+            guard let data = try? Data(contentsOf: url),
+                  SVGReferenceScan.isSafe(data)
+            else { return nil }
+
+            return NSImage(data: data)
         }
 
         private static func size(of image: NSImage) -> CGSize? {
