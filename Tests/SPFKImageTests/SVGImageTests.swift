@@ -58,6 +58,14 @@
             #expect(SVGImage.isSVG(URL(fileURLWithPath: "/a/b.png")) == false)
         }
 
+        /// Answered from the name alone: none of these paths exist.
+        @Test(arguments: [("icon.svg", true), ("ICON.SVG", true), ("art.ai", true), ("ART.AI", true),
+                          ("icon.svgz", false), ("page.pdf", false), ("photo.png", false)])
+        func aResolutionIndependentExtensionIsJudgedByName(name: String, expected: Bool) {
+            let url = URL(fileURLWithPath: "/nowhere/\(name)")
+            #expect(StillImageThumbnail.hasResolutionIndependentExtension(url) == expected)
+        }
+
         // MARK: - Size
 
         @Test func intrinsicSizeIsTheDocumentSize() throws {

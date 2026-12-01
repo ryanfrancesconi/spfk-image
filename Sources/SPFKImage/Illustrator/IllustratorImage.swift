@@ -8,11 +8,16 @@
     public enum IllustratorImage {
         private static let type = UTType("com.adobe.illustrator.ai-image")
 
+        /// Whether `url` has an Illustrator extension, judged from its name alone.
+        public static func hasIllustratorExtension(_ url: URL) -> Bool {
+            guard let type else { return false }
+            return UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: type) == true
+        }
+
         /// Whether `url` is an Illustrator file whose content is a PDF, so `SVGImage` can render it.
         /// Opens the file for any Illustrator extension; answers from the extension otherwise.
         public static func isPDFCompatible(_ url: URL) -> Bool {
-            guard let type,
-                  UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: type) == true,
+            guard hasIllustratorExtension(url),
                   let handle = try? FileHandle(forReadingFrom: url)
             else { return false }
 

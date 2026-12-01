@@ -154,6 +154,16 @@ public enum StillImageThumbnail {
         #endif
     }
 
+    /// Whether `url`'s extension names a vector file, judged from its name alone: no file is read.
+    /// An Illustrator file may still fail ``isResolutionIndependent(_:)``, which opens it.
+    public static func hasResolutionIndependentExtension(_ url: URL) -> Bool {
+        #if os(macOS)
+            SVGImage.isSVG(url) || IllustratorImage.hasIllustratorExtension(url)
+        #else
+            false
+        #endif
+    }
+
     #if os(macOS)
         private static func rendersThroughNSImage(_ url: URL) -> Bool {
             SVGImage.isSVG(url) || IllustratorImage.isPDFCompatible(url)

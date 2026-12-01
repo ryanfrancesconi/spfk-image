@@ -75,6 +75,20 @@
             #expect(pixel(image, x: 300, y: 100) == [0, 0, 255, 255])
         }
 
+        @Test(arguments: [("art.ai", true), ("ART.AI", true), ("page.pdf", false), ("icon.svg", false)])
+        func anIllustratorExtensionIsJudgedByName(name: String, expected: Bool) {
+            #expect(IllustratorImage.hasIllustratorExtension(URL(fileURLWithPath: "/nowhere/\(name)")) == expected)
+        }
+
+        /// The extension admits it; only opening the file shows it cannot be rendered.
+        @Test func aPostScriptEraFileHasTheExtensionButIsNotResolutionIndependent() throws {
+            let url = try postScriptEra()
+
+            #expect(IllustratorImage.hasIllustratorExtension(url))
+            #expect(StillImageThumbnail.hasResolutionIndependentExtension(url))
+            #expect(StillImageThumbnail.isResolutionIndependent(url) == false)
+        }
+
         @Test func aPostScriptEraFileIsNil() throws {
             let url = try postScriptEra()
 
