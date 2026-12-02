@@ -33,6 +33,8 @@ public struct DominantColor: Sendable, Equatable {
     /// Oklab lightness below which a cluster is near-black, where chroma means little, so it counts as
     /// gray.
     public static let nearBlackLightness = 0.2
+    /// The share of near-black pixels at which a picture counts as blank: a fade, a black leader.
+    public static let blankShare = 0.95
     /// The share a colorless cluster needs to be chosen; the need falls linearly with chroma beyond
     /// ``grayChroma`` to ``vividShare`` at ``vividChroma`` and above.
     public static let minimumShare = 0.05
@@ -62,6 +64,7 @@ public struct DominantColor: Sendable, Equatable {
         public var analysisSize: Int
         public var clusterCount: Int
         public var nearBlackLightness: Double
+        public var blankShare: Double
         public var minimumShare: Double
         public var vividShare: Double
         public var vividChroma: Double
@@ -77,6 +80,7 @@ public struct DominantColor: Sendable, Equatable {
             analysisSize: DominantColor.analysisSize,
             clusterCount: DominantColor.clusterCount,
             nearBlackLightness: DominantColor.nearBlackLightness,
+            blankShare: DominantColor.blankShare,
             minimumShare: DominantColor.minimumShare,
             vividShare: DominantColor.vividShare,
             vividChroma: DominantColor.vividChroma,
@@ -93,6 +97,7 @@ public struct DominantColor: Sendable, Equatable {
             analysisSize: Int,
             clusterCount: Int,
             nearBlackLightness: Double,
+            blankShare: Double,
             minimumShare: Double,
             vividShare: Double,
             vividChroma: Double,
@@ -107,6 +112,7 @@ public struct DominantColor: Sendable, Equatable {
             self.analysisSize = analysisSize
             self.clusterCount = clusterCount
             self.nearBlackLightness = nearBlackLightness
+            self.blankShare = blankShare
             self.minimumShare = minimumShare
             self.vividShare = vividShare
             self.vividChroma = vividChroma
@@ -122,7 +128,14 @@ public struct DominantColor: Sendable, Equatable {
 
     /// `image` analyzed; nil when it has no opaque pixel or cannot be drawn.
     public init?(_ image: CGImage, parameters: Parameters = .default) {
-        guard let pixels = Self.oklabPixels(of: image, analysisSize: parameters.analysisSize), !pixels.isEmpty else { return nil }
+        self.init([image], parameters: parameters)
+    }
+
+    /// `images` analyzed as one picture: their pixels pooled, so a color's share is of every image
+    /// together. Nil when no image has an opaque pixel; an image that cannot be drawn adds none.
+    public init?(_ images: [CGImage], parameters: Parameters = .default) {
+        let pixels = images.flatMap { Self.oklabPixels(of: $0, analysisSize: parameters.analysisSize) ?? [] }
+        guard !pixels.isEmpty else { return nil }
 
         let area = parameters.separatesNearBlack
             ? Self.clusters(of: pixels, count: parameters.clusterCount, nearBlackBelow: parameters.nearBlackLightness)
@@ -133,6 +146,15 @@ public struct DominantColor: Sendable, Equatable {
         color = Self.hexColor(oklab: chosen.representative.center)
         share = chosen.share
         self.clusters = clusters.map { Cluster(color: Self.hexColor(oklab: $0.center), share: $0.share) }
+    }
+
+    /// Whether at least ``Parameters/blankShare`` of `image`'s opaque pixels are near-black. An image
+    /// with no opaque pixel, or that cannot be drawn, is blank.
+    public static func isBlank(_ image: CGImage, parameters: Parameters = .default) -> Bool {
+        guard let pixels = oklabPixels(of: image, analysisSize: parameters.analysisSize), !pixels.isEmpty else { return true }
+
+        let dark = pixels.count { $0.x < parameters.nearBlackLightness }
+        return Double(dark) / Double(pixels.count) >= parameters.blankShare
     }
 
     static func chroma(_ oklab: SIMD3<Double>) -> Double {

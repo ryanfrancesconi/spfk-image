@@ -228,6 +228,122 @@ struct DominantColorTests {
         #expect(abs(first.clusters.reduce(0) { $0 + $1.share } - 1) < 1e-9)
     }
 
+    // MARK: - A set of pictures
+
+    /// A 20 by 20 picture of `field` with `spots`, each a color filling `pixels` pixels of the bottom row.
+    private func frame(_ field: HexColor, spots: [(color: HexColor, pixels: Int)] = []) throws -> CGImage {
+        let context = try #require(Self.context(width: 20, height: 20))
+        context.setFillColor(field.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        var x = 0
+        for spot in spots {
+            context.setFillColor(spot.color.cgColor)
+            context.fill(CGRect(x: x, y: 0, width: spot.pixels, height: 1))
+            x += spot.pixels
+        }
+        return try #require(context.makeImage())
+    }
+
+    @Test func eightIdenticalFramesGiveTheStillsResult() throws {
+        let bands: [(color: HexColor, columns: Int)] = try [
+            ("7C6B60", 11), ("978B84", 10), ("514942", 9), ("292220", 6), ("D5A536", 2),
+        ].map { (try #require(HexColor(string: $0.0)), $0.1) }
+        let still = try striped(bands)
+
+        let single = try #require(DominantColor(still))
+        let set = try #require(DominantColor(Array(repeating: still, count: 8)))
+
+        expectClose(set.color, single.color)
+        #expect(abs(set.share - single.share) < 1e-9)
+        #expect(set.clusters.count == single.clusters.count)
+    }
+
+    /// A color in every frame beats one as vivid in a single frame, whose share is an eighth of its
+    /// still share and falls under the floor.
+    @Test func aColorInEveryFrameBeatsOneInASingleFrame() throws {
+        let field = HexColor(red: 0.35, green: 0.35, blue: 0.35)
+        let steady = DominantColor.hexColor(oklab: SIMD3(0.65, 0.15 * cos(0.5), 0.15 * sin(0.5)))
+        let flash = DominantColor.hexColor(oklab: SIMD3(0.65, 0.15 * cos(2.6), 0.15 * sin(2.6)))
+        let steadyColor = DominantColor.chroma(DominantColor.oklab(steady)) - DominantColor.grayChroma
+        let flashColor = DominantColor.chroma(DominantColor.oklab(flash)) - DominantColor.grayChroma
+        #expect(abs(steadyColor - flashColor) < 0.01)
+
+        let pixels = 8
+        let share = Double(pixels) / 400
+        #expect(share >= DominantColor.requiredShare(color: flashColor, parameters: .default))
+        #expect(share / 8 < DominantColor.requiredShare(color: flashColor, parameters: .default))
+
+        let plain = try frame(field, spots: [(steady, pixels)])
+        let flashed = try frame(field, spots: [(steady, pixels), (flash, pixels)])
+        let frames = Array(repeating: plain, count: 7) + [flashed]
+
+        let result = try #require(DominantColor(frames))
+        expectClose(result.color, steady, within: 2.0 / 255)
+    }
+
+    @Test func theColorHoldingMoreAreaAcrossFramesWins() throws {
+        let toRed = try #require(DominantColor([try striped([(red, 30)]), try striped([(red, 10), (blue, 20)])]))
+        expectClose(toRed.color, red)
+        #expect(abs(toRed.share - 2.0 / 3) < 1e-9)
+
+        let toBlue = try #require(DominantColor([try striped([(blue, 30)]), try striped([(blue, 10), (red, 20)])]))
+        expectClose(toBlue.color, blue)
+        #expect(abs(toBlue.share - 2.0 / 3) < 1e-9)
+    }
+
+    @Test func anAllBlankSetIsBlack() throws {
+        let black = HexColor(red: 0.01, green: 0.01, blue: 0.01)
+        let frames = try Array(repeating: frame(black), count: 8)
+
+        let result = try #require(DominantColor(frames))
+        expectClose(result.color, black)
+    }
+
+    @Test func aSetGivesTheSameResultTwice() throws {
+        let photo = try #require(StillImageThumbnail.make(
+            url: TestBundleResources.shared.songbird, maxPixelSize: 512, allowsEmbeddedThumbnail: false
+        ))
+        let frames = [photo, try striped([(red, 14), (blue, 6)]), photo]
+
+        let first = try #require(DominantColor(frames))
+        #expect(DominantColor(frames) == first)
+    }
+
+    @Test func aSetWithoutAnOpaquePixelIsNil() throws {
+        let clear = try #require(Self.context(width: 20, height: 20)?.makeImage())
+
+        #expect(DominantColor([clear, clear]) == nil)
+        #expect(DominantColor([CGImage]()) == nil)
+    }
+
+    // MARK: - Blank
+
+    @Test func aBlackFrameIsBlank() throws {
+        #expect(DominantColor.isBlank(try frame(HexColor(red: 0, green: 0, blue: 0))))
+    }
+
+    @Test func blackWithAFewDimPixelsIsBlank() throws {
+        let dim = HexColor(red: 0.3, green: 0.28, blue: 0.25)
+        let image = try frame(HexColor(red: 0.02, green: 0.02, blue: 0.02), spots: [(dim, 8)])
+
+        #expect(DominantColor.isBlank(image))
+    }
+
+    /// A dark scene: 30% near-black.
+    @Test func aDarkSceneIsNotBlank() throws {
+        let dark = HexColor(red: 0.02, green: 0.02, blue: 0.03)
+        let scene = HexColor(red: 0.3, green: 0.25, blue: 0.2)
+
+        #expect(!DominantColor.isBlank(try striped([(dark, 6), (scene, 14)])))
+    }
+
+    /// A title card: white text covering 20% of a black frame.
+    @Test func whiteTextOnBlackIsNotBlank() throws {
+        let black = HexColor(red: 0, green: 0, blue: 0)
+
+        #expect(!DominantColor.isBlank(try striped([(black, 16), (white, 4)])))
+    }
+
     // MARK: - Matching
 
     @Test func nearestRespectsTheThreshold() throws {
