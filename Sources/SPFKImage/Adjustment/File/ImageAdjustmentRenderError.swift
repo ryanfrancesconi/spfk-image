@@ -2,15 +2,17 @@
 
 import Foundation
 import SPFKBase
+import UniformTypeIdentifiers
 
 /// Why ``ImageAdjustmentRenderer/renderFile(_:orientation:source:destination:quality:)`` or
 /// ``OrientationEdit/rewriteFile(source:destination:)`` wrote nothing.
-public enum ImageAdjustmentRenderError: Error, Equatable, Sendable, CustomStringConvertible {
+public enum ImageAdjustmentRenderError: LocalizedError, Equatable, Sendable {
     /// The destination already exists. Nothing was written or removed.
     case destinationExists
     /// The source could not be opened as an image, or reports no pixel dimensions.
     case unreadable
-    /// The source holds more than one image, and rendering the first would drop the rest.
+    /// The source holds more than one image, and writing the change to the first alone would drop or
+    /// mismatch the rest.
     case multipleImages
     /// The source is neither RGB nor grayscale, for example CMYK or indexed color.
     case unsupportedColorModel
@@ -21,16 +23,16 @@ public enum ImageAdjustmentRenderError: Error, Equatable, Sendable, CustomString
     /// The written file's orientation or pixel dimensions differ from the source's.
     case readBackMismatch
 
-    public var description: String {
+    public var errorDescription: String? {
         switch self {
-        case .destinationExists: "The destination already exists"
-        case .unreadable: "The source could not be read as an image"
-        case .multipleImages: "The source holds more than one image"
-        case .unsupportedColorModel: "The source's color model cannot be rendered"
-        case .renderFailed: "Core Image could not render the adjusted image"
-        case let .unwritableType(type): "ImageIO cannot write \(type)"
-        case .encodeFailed: "The adjusted image could not be encoded"
-        case .readBackMismatch: "The written file does not match the source's orientation or dimensions"
+        case .destinationExists: "The file to write already exists."
+        case .unreadable: "The file could not be read as an image."
+        case .multipleImages: "The file holds more than one image, and the change could not be written to all of them."
+        case .unsupportedColorModel: "The image's color model cannot be rendered."
+        case .renderFailed: "The adjusted image could not be rendered."
+        case let .unwritableType(type): "This Mac cannot write \(UTType(type)?.localizedDescription ?? type)."
+        case .encodeFailed: "The adjusted image could not be encoded."
+        case .readBackMismatch: "The written file does not match the original's orientation or size."
         }
     }
 }
