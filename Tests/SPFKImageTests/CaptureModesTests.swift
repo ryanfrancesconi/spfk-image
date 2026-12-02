@@ -23,6 +23,12 @@ final class CaptureModesTests: BinTestCase {
         #expect(modes == decoded)
     }
 
+    @Test func aStereoPairReadsAsSpatial() throws {
+        let url = try AdjustmentFileFixtures.stereoPairHEIC(in: bin)
+
+        #expect(try CaptureModesOracle.read(url) == .spatial)
+    }
+
     @Test func aPlainJPEGHasNoModes() throws {
         #expect(try CaptureModesOracle.read(TestBundleResources.shared.songbird) == [])
     }
@@ -54,7 +60,7 @@ struct CaptureModesSampleTests {
 
             #expect(modes == decoded, "\(url.path)")
 
-            for (mode, name) in [(CaptureModes.raw, "raw"), (.hdr, "hdr"), (.portrait, "portrait"), (.livePhoto, "live")]
+            for (mode, name) in [(CaptureModes.raw, "raw"), (.hdr, "hdr"), (.portrait, "portrait"), (.spatial, "spatial"), (.livePhoto, "live")]
                 where modes.contains(mode) {
                 counts[name, default: 0] += 1
             }
@@ -89,6 +95,13 @@ enum CaptureModesOracle {
 
             if let identifier = makerApple?["17"] as? String, !identifier.isEmpty {
                 modes.insert(.livePhoto)
+            }
+
+            let file = CGImageSourceCopyProperties(source, nil) as? [CFString: Any]
+            let groups = file?[kCGImagePropertyGroups] as? [[CFString: Any]] ?? []
+
+            if groups.contains(where: { $0[kCGImagePropertyGroupImageIndexLeft] != nil && $0[kCGImagePropertyGroupImageIndexRight] != nil }) {
+                modes.insert(.spatial)
             }
 
             if UTType(identifier)?.conforms(to: .rawImage) == true {

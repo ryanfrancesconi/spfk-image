@@ -16,6 +16,10 @@ extension CaptureModes {
             modes.insert(.livePhoto)
         }
 
+        if Self.isSpatial(source) {
+            modes.insert(.spatial)
+        }
+
         guard !RAWDevelop.isRAW(source) else {
             modes.insert(.raw)
             self = modes
@@ -39,6 +43,15 @@ extension CaptureModes {
 
     static func isLivePhoto(_ properties: [CFString: Any]) -> Bool {
         LivePhotoIdentifier.value(inImageProperties: properties) != nil
+    }
+
+    /// Whether `source` holds a stereo pair: its own images, grouped, beside the primary.
+    public static func isSpatial(_ source: CGImageSource) -> Bool {
+        guard let file = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
+              let groups = file[kCGImagePropertyGroups] as? [[CFString: Any]]
+        else { return false }
+
+        return groups.contains { $0[kCGImagePropertyGroupType] as? String == kCGImagePropertyGroupTypeStereoPair as String }
     }
 
     private static var gainMapTypes: Set<String> {

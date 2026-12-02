@@ -16,4 +16,6 @@ public struct CaptureModes: OptionSet, Hashable, Sendable, Codable {
     public static let hdr = CaptureModes(rawValue: 1 << 1)
     public static let portrait = CaptureModes(rawValue: 1 << 2)
     public static let livePhoto = CaptureModes(rawValue: 1 << 3)
+    /// A stereo pair alongside the picture, as an iPhone spatial photo holds.
+    public static let spatial = CaptureModes(rawValue: 1 << 4)
 }

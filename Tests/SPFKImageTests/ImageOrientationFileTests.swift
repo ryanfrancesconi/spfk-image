@@ -136,6 +136,22 @@ final class ImageOrientationFileTests {
         #expect(!FileManager.default.fileExists(atPath: output.path))
     }
 
+    @Test func theRewriteTurnsBothEyesOfAStereoPair() throws {
+        let source = try AdjustmentFileFixtures.stereoPairHEIC(in: directory)
+        let output = output(for: source)
+
+        try OrientationEdit.right.rewriteFile(source: source, destination: output)
+
+        let reader = try #require(CGImageSourceCreateWithURL(output as CFURL, nil))
+        #expect(CGImageSourceGetCount(reader) == 2)
+        #expect(CaptureModes.isSpatial(reader))
+
+        for index in 0 ..< 2 {
+            let eye = try #require(CGImageSourceCopyPropertiesAtIndex(reader, index, nil) as? [String: Any])
+            #expect(eye[kCGImagePropertyOrientation as String] as? Int == OrientationEdit.right.rawValue)
+        }
+    }
+
     @Test func aHEICNamedHEIFIsRewritten() async throws {
         let heic = try await AdjustmentFileFixtures.tagged(.heic, orientation: 1, in: directory)
         let source = directory.appendingPathComponent("named.heif")

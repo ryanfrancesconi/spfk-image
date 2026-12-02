@@ -252,6 +252,29 @@ enum AdjustmentFileFixtures {
         return url
     }
 
+    /// A HEIC holding the songbird twice, grouped as a stereo pair the way a spatial photo is.
+    static func stereoPairHEIC(in directory: URL) throws -> URL {
+        let url = directory.appendingPathComponent("stereo.heic")
+        let image = try songbird()
+
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 2, nil) else {
+            throw GenerationError(message: "no HEIC destination")
+        }
+
+        for eye in [kCGImagePropertyGroupImageIsLeftImage, kCGImagePropertyGroupImageIsRightImage] {
+            let group: [CFString: Any] = [
+                kCGImagePropertyGroupIndex: 0,
+                kCGImagePropertyGroupType: kCGImagePropertyGroupTypeStereoPair,
+                eye: true,
+            ]
+            CGImageDestinationAddImage(destination, image, [kCGImagePropertyGroups: group] as CFDictionary)
+        }
+
+        guard CGImageDestinationFinalize(destination) else { throw GenerationError(message: "stereo HEIC did not encode") }
+
+        return url
+    }
+
     private static func encode(
         _ image: CGImage,
         to url: URL,
