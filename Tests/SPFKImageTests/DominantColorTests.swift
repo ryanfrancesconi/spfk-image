@@ -346,6 +346,36 @@ struct DominantColorTests {
 
     // MARK: - Matching
 
+    // MARK: - Video
+
+    private func hex(_ string: String) throws -> HexColor { try #require(HexColor(string: string)) }
+
+    @Test func videoPassesOverLetterboxBlackForASmallDarkGray() throws {
+        let picture = try striped([(hex("121414"), 97), (hex("3A3A3A"), 3)])
+
+        let still = try #require(DominantColor(picture))
+        let video = try #require(DominantColor(picture, parameters: .video))
+
+        expectClose(still.color, try hex("121414"), within: 2.0 / 255)
+        expectClose(video.color, try hex("3A3A3A"), within: 2.0 / 255)
+    }
+
+    @Test func videoOfOnlyNearBlackIsStillBlack() throws {
+        let picture = try striped([(hex("121414"), 60), (hex("0A0A0A"), 40)])
+        let video = try #require(DominantColor(picture, parameters: .video))
+        #expect(DominantColor.oklab(video.color).x < DominantColor.nearBlackLightness)
+    }
+
+    @Test func videoPrefersALargeLightNeutralToAMutedColor() throws {
+        let picture = try striped([(hex("D3E1E3"), 40), (hex("215F80"), 30), (hex("101010"), 30)])
+
+        let still = try #require(DominantColor(picture))
+        let video = try #require(DominantColor(picture, parameters: .video))
+
+        expectClose(still.color, try hex("215F80"), within: 2.0 / 255)
+        expectClose(video.color, try hex("D3E1E3"), within: 2.0 / 255)
+    }
+
     @Test func nearestRespectsTheThreshold() throws {
         let near = HexColor(red: 0.83, green: 0.12, blue: 0.1)
         let distance = DominantColor.oklabDistance(near, red)

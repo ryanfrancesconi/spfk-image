@@ -11,14 +11,18 @@ extension DominantColor {
         var share: Double
     }
 
-    /// The most interesting pool large enough for its color; the largest pool when none is.
+    /// The most interesting pool large enough for its color, near-black only when parameters allow;
+    /// the largest pool when none is.
     static func choose(from clusters: [Center], parameters: Parameters) -> Pool? {
         func color(_ cluster: Center) -> Double {
             cluster.center.x < parameters.nearBlackLightness ? 0 : max(0, chroma(cluster.center) - parameters.grayChroma)
         }
 
         let pools = pooled(clusters, parameters: parameters, color: color)
-        let candidates = pools.filter { $0.share >= requiredShare(color: color($0.representative), parameters: parameters) }
+        let candidates = pools.filter { pool in
+            pool.share >= requiredShare(color: color(pool.representative), parameters: parameters)
+                && (parameters.choosesNearBlack || pool.representative.center.x >= parameters.nearBlackLightness)
+        }
 
         func interest(_ pool: Pool) -> Double {
             let color = color(pool.representative) + parameters.colorlessInterest

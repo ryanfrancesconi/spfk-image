@@ -51,6 +51,8 @@ public struct DominantColor: Sendable, Equatable {
     public static let poolLightness = 0.2
     /// The power of lightness in a pool's interest: a lighter pool stands out more.
     public static let lightnessWeight = 2.0
+    /// Whether a near-black pool can be chosen while another pool is large enough to be.
+    public static let choosesNearBlack = true
     /// Whether near-black pixels are set aside as one cluster before k-means, so its clusters are
     /// spent on the rest of the picture.
     public static let separatesNearBlack = true
@@ -75,6 +77,7 @@ public struct DominantColor: Sendable, Equatable {
         public var lightnessWeight: Double
         public var separatesNearBlack: Bool
         public var spotClusterCount: Int
+        public var choosesNearBlack = DominantColor.choosesNearBlack
 
         public static let `default` = Parameters(
             analysisSize: DominantColor.analysisSize,
@@ -92,6 +95,17 @@ public struct DominantColor: Sendable, Equatable {
             separatesNearBlack: DominantColor.separatesNearBlack,
             spotClusterCount: DominantColor.spotClusterCount
         )
+
+        /// For a video's frames, where letterbox bars and dark openings make near-black large and the
+        /// setting matters more than a small subject: near-black is never chosen while anything else
+        /// can be, a neutral needs less area, and a colorless pool keeps more interest.
+        public static let video: Parameters = {
+            var parameters = Parameters.default
+            parameters.minimumShare = 0.02
+            parameters.colorlessInterest = 0.08
+            parameters.choosesNearBlack = false
+            return parameters
+        }()
 
         public init(
             analysisSize: Int,
