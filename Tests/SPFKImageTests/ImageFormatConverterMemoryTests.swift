@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 @testable import SPFKImage
 
 /// A batch of thousands holds no more memory at the end than after its first files.
-@Suite(.tags(.file, .slow, .conversion))
+@Suite(.tags(.file, .slow, .conversion, .exclusive), .serialized)
 final class ImageFormatConverterMemoryTests: BinTestCase {
     /// Photo-sized, so that anything kept per file is large against the noise of the suites running alongside. ISO
     /// only: both formats are carried by the same loop.

@@ -8,7 +8,7 @@ import Testing
 @testable import SPFKImage
 
 /// Save over many cropped files holds no more memory at the end than after its first files.
-@Suite(.tags(.file, .slow))
+@Suite(.tags(.file, .slow, .exclusive))
 final class ImageAdjustmentFileRenderMemoryTests: BinTestCase {
     @Test(.serialized, arguments: [ImageFormatConverterMemoryTests.photoCrop, ImageFormatConverterMemoryTests.photoCorrectedCrop])
     func croppedSavesHoldNoMemoryPerFile(crop: CropEdit) async throws {

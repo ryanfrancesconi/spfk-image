@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 @testable import SPFKImage
 
-@Suite(.tags(.file))
+@Suite(.tags(.file, .exclusive), .serialized)
 final class BlockingCallLimiterTests: BinTestCase {
     /// Auto analysis and AV1 encodes, more at once than there are cores. Ungated, this many hang with
     /// none complete.

@@ -176,7 +176,7 @@ final class ImageFormatConverterRAWTests: BinTestCase {
     /// One at a time: a 24 MP develop's working set is near 2 GB, so a concurrent window, or a heavy suite
     /// running alongside, moves the footprint by hundreds of MB whether or not anything is kept. Holding the
     /// filter or its output keeps at least 96 MB a file, over 3 GB across the run.
-    @Test(.tags(.slow)) func developingHoldsNoMemoryPerFile() async throws {
+    @Test(.tags(.slow, .exclusive)) func developingHoldsNoMemoryPerFile() async throws {
         let input = try sample("DSCF4449.RAF")
         let options = ImageConversionOptions(format: UTType.heic.identifier)
         let bin = bin
