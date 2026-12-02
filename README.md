@@ -26,6 +26,9 @@ conversion over Core Image and ImageIO.
 - RAW develop through `CIRAWFilter`, with exposure, white balance and noise reduction applied in
   the develop to recover highlights a decoded image has already clipped
 - Rotation and flip as a pending edit, written into a file's orientation tag or rendered upright
+- How a photo was captured (RAW, HDR, Portrait, Live Photo), read from its metadata without
+  decoding
+- A flatten that puts a transparent picture on a light or dark background, chosen from its ink
 - A byte fingerprint for exact matches, and a perceptual hash for images that look the same across
   re-encoding and resizing
 - Format conversion to a new file (`ImageFormatConverter`), keeping gain maps and a chosen share of
