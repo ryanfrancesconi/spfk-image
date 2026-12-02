@@ -14,6 +14,8 @@ public enum ImageAdjustmentRenderError: LocalizedError, Equatable, Sendable {
     /// The source holds more than one image, and writing the change to the first alone would drop or
     /// mismatch the rest.
     case multipleImages
+    /// The source is a spatial photo, whose stereo pair a render would drop.
+    case spatialPhoto
     /// The source is neither RGB nor grayscale, for example CMYK or indexed color.
     case unsupportedColorModel
     case renderFailed
@@ -27,6 +29,8 @@ public enum ImageAdjustmentRenderError: LocalizedError, Equatable, Sendable {
         switch self {
         case .destinationExists: "The file to write already exists."
         case .unreadable: "The file could not be read as an image."
+        case .spatialPhoto:
+            "Writing this change would re-encode the spatial photo and lose the image pair that makes it 3D. A turn that leaves it upright can still be saved."
         case .multipleImages: "The file holds more than one image, and the change could not be written to all of them."
         case .unsupportedColorModel: "The image's color model cannot be rendered."
         case .renderFailed: "The adjusted image could not be rendered."

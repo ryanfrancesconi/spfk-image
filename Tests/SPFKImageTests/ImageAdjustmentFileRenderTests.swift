@@ -312,6 +312,17 @@ final class ImageAdjustmentFileRenderTests {
         #expect(!FileManager.default.fileExists(atPath: output.path))
     }
 
+    @Test func aSpatialPhotoIsRefused() async throws {
+        let source = try AdjustmentFileFixtures.stereoPairHEIC(in: directory)
+        let output = destination(for: source)
+
+        await #expect(throws: ImageAdjustmentRenderError.spatialPhoto) {
+            try await self.renderer.renderFile(self.brighter, source: source, destination: output)
+        }
+
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+    }
+
     @Test func anExistingDestinationIsLeftAlone() async throws {
         let source = try await AdjustmentFileFixtures.tagged(.jpeg, orientation: 1, in: directory)
         let output = destination(for: source)

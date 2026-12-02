@@ -105,6 +105,7 @@ extension ImageAdjustmentRenderer {
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int
         else { throw ImageAdjustmentRenderError.unreadable }
 
+        guard !CaptureModes.isSpatial(source) else { throw ImageAdjustmentRenderError.spatialPhoto }
         guard CGImageSourceGetCount(source) == 1 else { throw ImageAdjustmentRenderError.multipleImages }
 
         // Core Image reads CMYK and indexed sources as RGB, so ImageIO's own properties decide.
