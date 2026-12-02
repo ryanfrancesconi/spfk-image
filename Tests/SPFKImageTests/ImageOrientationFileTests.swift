@@ -124,6 +124,18 @@ final class ImageOrientationFileTests {
         #expect(try gainMapDisplaysAlignedWithTheImage(output))
     }
 
+    /// ImageIO tags only a TIFF's first page, so the rewrite refuses rather than leave the pages disagreeing.
+    @Test func aMultiPageTIFFIsRefused() throws {
+        let source = try AdjustmentFileFixtures.twoPageTIFF(in: directory)
+        let output = output(for: source)
+
+        #expect(throws: ImageAdjustmentRenderError.multipleImages) {
+            try OrientationEdit.right.rewriteFile(source: source, destination: output)
+        }
+
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+    }
+
     @Test func aHEICNamedHEIFIsRewritten() async throws {
         let heic = try await AdjustmentFileFixtures.tagged(.heic, orientation: 1, in: directory)
         let source = directory.appendingPathComponent("named.heif")

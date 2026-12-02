@@ -28,8 +28,9 @@ extension OrientationEdit {
 
     /// Copies `source` to `destination` with only its orientation tag changed, this edit performed on it.
     ///
-    /// The encoded image, metadata and auxiliary images are copied as they are. `destination` must not
-    /// exist, and exists afterwards only if this returns; `source` is never written.
+    /// Every image in the source, with its metadata and auxiliary images, is copied as it is. A file holding
+    /// more than one image is refused unless ImageIO turns them all, which it does for HEIC and not for TIFF.
+    /// `destination` must not exist, and exists afterwards only if this returns; `source` is never written.
     public func rewriteFile(source: URL, destination: URL) throws {
         guard !FileManager.default.fileExists(atPath: destination.path) else {
             throw ImageAdjustmentRenderError.destinationExists
@@ -41,6 +42,8 @@ extension OrientationEdit {
             try ImageFileWriting.verify(
                 destination, orientation: geometry.orientation, width: geometry.width, height: geometry.height
             )
+
+            try Self.verifyEveryImage(of: destination, orientation: geometry.orientation)
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error
@@ -59,8 +62,6 @@ extension OrientationEdit {
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int
         else { throw ImageAdjustmentRenderError.unreadable }
 
-        guard CGImageSourceGetCount(source) == 1 else { throw ImageAdjustmentRenderError.multipleImages }
-
         guard let output = CGImageDestinationCreateWithURL(destination as CFURL, type, 1, nil) else {
             throw ImageAdjustmentRenderError.unwritableType(type as String)
         }
@@ -73,5 +74,17 @@ extension OrientationEdit {
         }
 
         return (orientation, width, height)
+    }
+
+    private static func verifyEveryImage(of url: URL, orientation: Int) throws {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw ImageAdjustmentRenderError.unreadable }
+
+        for index in 1 ..< max(1, CGImageSourceGetCount(source)) {
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [String: Any]
+
+            guard properties?[kCGImagePropertyOrientation as String] as? Int ?? 1 == orientation else {
+                throw ImageAdjustmentRenderError.multipleImages
+            }
+        }
     }
 }
