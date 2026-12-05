@@ -15,7 +15,8 @@ public enum StillImageThumbnail {
     ///
     /// - Parameters:
     ///   - allowsEmbeddedThumbnail: lets ImageIO answer from a thumbnail stored in the file, which it
-    ///     returns at its own size whatever `maxPixelSize` asks for.
+    ///     returns at its own size whatever `maxPixelSize` asks for. A RAW that does not decode answers
+    ///     from its embedded preview either way.
     ///   - fileOrientation: the orientation the file displays with when it is not its own tag. Ignored
     ///     for a vector file.
     public static func make(
@@ -93,10 +94,28 @@ public enum StillImageThumbnail {
             kCGImageSourceCreateThumbnailWithTransform: fileOrientation == nil,
         ]
 
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        // A RAW that does not decode, for want of a decoder or from damage, still shows its embedded preview.
+        let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            ?? (sourceOption == kCGImageSourceCreateThumbnailFromImageAlways && RAWDevelop.isRAW(source)
+                ? embeddedPreview(of: source, maxPixelSize: maxPixelSize, appliesOrientationTag: fileOrientation == nil)
+                : nil)
+
+        guard let image = decoded else { return nil }
         guard let fileOrientation, !fileOrientation.isIdentity else { return image }
 
         return oriented(image, by: fileOrientation)
+    }
+
+    /// The file's embedded preview, its long edge at most `maxPixelSize`. Stored pixels keep their
+    /// layout unless `appliesOrientationTag`.
+    static func embeddedPreview(of source: CGImageSource, maxPixelSize: Int, appliesOrientationTag: Bool) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceCreateThumbnailWithTransform: appliesOrientationTag,
+        ]
+
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     /// Whether the file stores a thumbnail for its first image, read from the container without
@@ -128,7 +147,8 @@ public enum StillImageThumbnail {
     }
 
     /// The stored pixel dimensions, before orientation; for a vector file, the document's size in
-    /// its own units. `nil` when they cannot be read.
+    /// its own units. A RAW whose image ImageIO cannot size reports its sensor size. `nil` when they
+    /// cannot be read.
     public static func sourceSize(of url: URL) -> CGSize? {
         #if os(macOS)
             if rendersThroughNSImage(url) {
@@ -136,10 +156,25 @@ public enum StillImageThumbnail {
             }
         #endif
 
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
-              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+
+        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+           let height = properties[kCGImagePropertyPixelHeight] as? CGFloat {
+            return CGSize(width: width, height: height)
+        }
+
+        return sensorSize(of: source)
+    }
+
+    /// The `{raw}` container's `SensorSize`, which needs no decode.
+    public static func sensorSize(of source: CGImageSource) -> CGSize? {
+        guard let properties = CGImageSourceCopyProperties(source, nil) as? [String: Any],
+              let raw = properties["{raw}"] as? [String: Any],
+              let sensor = raw["SensorSize"] as? [String: Any],
+              let width = sensor["Width"] as? CGFloat,
+              let height = sensor["Height"] as? CGFloat,
+              width > 0, height > 0
         else { return nil }
 
         return CGSize(width: width, height: height)

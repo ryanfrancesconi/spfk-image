@@ -57,6 +57,8 @@ extension RAWDevelop {
                 throw RAWDevelopError.unreadable
             }
 
+            guard RAWDevelop.hasDecoder(filter) else { throw RAWDevelopError.noDecoder }
+
             // Before anything else is read: the as-shot values may depend on the version.
             if let decoderVersion {
                 guard let version = filter.supportedDecoderVersions.first(where: { $0.rawValue == decoderVersion }) else {

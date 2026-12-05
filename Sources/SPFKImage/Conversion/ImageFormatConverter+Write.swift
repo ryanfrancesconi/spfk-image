@@ -95,8 +95,18 @@ extension ImageFormatConverter {
 
         let index = CGImageSourceGetPrimaryImageIndex(imageSource)
 
-        guard let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, index, nil) as? [String: Any],
-              let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
+        guard var properties = CGImageSourceCopyPropertiesAtIndex(imageSource, index, nil) as? [String: Any] else {
+            throw ImageConversionError.unreadable(source.input)
+        }
+
+        let preview = undevelopablePreview(imageSource, properties: properties)
+
+        if let preview {
+            properties[kCGImagePropertyPixelWidth as String] = preview.width
+            properties[kCGImagePropertyPixelHeight as String] = preview.height
+        }
+
+        guard let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int
         else { throw ImageConversionError.unreadable(source.input) }
 
@@ -112,7 +122,7 @@ extension ImageFormatConverter {
                 throw ImageConversionError.exceedsMaxPixelSize(type.identifier, maxPixelSize)
             }
 
-            try encode(imageSource, index: index, properties: properties, to: url, encoder: encoder, size: limited)
+            try encode(imageSource, index: index, properties: properties, preview: preview, to: url, encoder: encoder, size: limited)
             try Self.verify(url, displays: written, tolerance: limited == nil ? 0 : 1)
             return
         }
@@ -122,7 +132,7 @@ extension ImageFormatConverter {
             orientation: orientation,
             colorModel: properties[kCGImagePropertyColorModel as String] as? String,
             resizes: limited != nil,
-            adjusts: source.rendersEdits,
+            adjusts: source.rendersEdits || preview != nil,
             metadata: source.options.metadata
         )
 
@@ -136,21 +146,32 @@ extension ImageFormatConverter {
                 )
             } catch ImageConversionError.encodeFailed {
                 // ImageIO cannot transcode some pairs, HEIC into a HEIF sequence among them.
-                try render(imageSource, index: index, properties: properties, to: url, type: type, size: limited)
+                try render(imageSource, index: index, properties: properties, preview: preview, to: url, type: type, size: limited)
             }
 
         case .rewrap:
             do {
                 try rewrap(imageSource, index: index, properties: properties, to: url, type: type)
             } catch ImageConversionError.encodeFailed {
-                try render(imageSource, index: index, properties: properties, to: url, type: type, size: limited)
+                try render(imageSource, index: index, properties: properties, preview: preview, to: url, type: type, size: limited)
             }
 
         case .render:
-            try render(imageSource, index: index, properties: properties, to: url, type: type, size: limited)
+            try render(imageSource, index: index, properties: properties, preview: preview, to: url, type: type, size: limited)
         }
 
         try Self.verify(url, displays: limited ?? displayed, tolerance: limited == nil ? 0 : 1)
+    }
+
+    /// The full embedded preview of a RAW this Mac has no decoder for, stored pixels as they lie, which
+    /// stands in for the image; nil for any file ImageIO gives a pixel size.
+    func undevelopablePreview(_ imageSource: CGImageSource, properties: [String: Any]) -> CGImage? {
+        guard properties[kCGImagePropertyPixelWidth as String] == nil,
+              RAWDevelop.isRAW(imageSource),
+              !RAWDevelop.hasDecoder(contentsOf: source.input)
+        else { return nil }
+
+        return StillImageThumbnail.embeddedPreview(of: imageSource, maxPixelSize: Int(Int32.max), appliesOrientationTag: false)
     }
 
     static func verify(_ url: URL, displays expected: PixelSize, tolerance: Int) throws {

@@ -11,8 +11,14 @@ extension ImageFormatConverter {
     /// Decodes upright, applies the source's crop, adjustments and orientation at full size and scales to `size`,
     /// in the source's color space when it is RGB or gray and sRGB otherwise. An adjusted RAW is developed
     /// through ``RAWDevelop`` before the crop.
-    func renderedImage(_ imageSource: CGImageSource, index: Int, properties: [String: Any], size: PixelSize?) throws -> CGImage {
-        let upright = if let fileOrientation = source.fileOrientation {
+    ///
+    /// - Parameter preview: stored pixels that stand in for the image, which is then never developed.
+    func renderedImage(
+        _ imageSource: CGImageSource, index: Int, properties: [String: Any], preview: CGImage?, size: PixelSize?
+    ) throws -> CGImage {
+        let upright = if let preview {
+            source.inputOrientation(properties).apply(to: CIImage(cgImage: preview))
+        } else if let fileOrientation = source.fileOrientation {
             fileOrientation.apply(to: CIImage(cgImageSource: imageSource, index: index, options: nil))
         } else {
             CIImage(cgImageSource: imageSource, index: index, options: [.applyOrientationProperty: true])
@@ -20,7 +26,7 @@ extension ImageFormatConverter {
         let adjusted: CIImage
         let developOptions = RAWDevelop.Options(orientation: source.fileOrientation)
 
-        if source.developsRAW, RAWDevelop.isRAW(imageSource) {
+        if preview == nil, source.developsRAW, RAWDevelop.isRAW(imageSource) {
             // The develop reads the file's main image. Its output is upright with `upright`'s extent.
             let developed: RAWDevelop.Developed
             let adjustments = source.adjustments ?? ImageAdjustmentDescription()
@@ -85,17 +91,18 @@ extension ImageFormatConverter {
         return cgImage
     }
 
-    /// Writes ``renderedImage(_:index:properties:size:)`` with orientation 1, the scheme's metadata and each gain map
+    /// Writes ``renderedImage(_:index:properties:preview:size:)`` with orientation 1, the scheme's metadata and each gain map
     /// turned to match.
     func render(
         _ imageSource: CGImageSource,
         index: Int,
         properties: [String: Any],
+        preview: CGImage?,
         to url: URL,
         type: UTType,
         size: PixelSize?
     ) throws {
-        let cgImage = try renderedImage(imageSource, index: index, properties: properties, size: size)
+        let cgImage = try renderedImage(imageSource, index: index, properties: properties, preview: preview, size: size)
 
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
             throw ImageConversionError.unwritableType(type.identifier)

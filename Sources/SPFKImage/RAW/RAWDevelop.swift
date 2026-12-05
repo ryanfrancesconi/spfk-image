@@ -56,6 +56,18 @@ public struct RAWDevelop: Sendable {
         return isRAW(source)
     }
 
+    /// Whether this Mac can develop the RAW file. Core Image opens some files it cannot develop, offering
+    /// only the `None` decoder version or a zero native size; false for a file that is not RAW.
+    public static func hasDecoder(contentsOf url: URL) -> Bool {
+        guard isRAW(contentsOf: url), let filter = CIRAWFilter(imageURL: url) else { return false }
+        return hasDecoder(filter)
+    }
+
+    static func hasDecoder(_ filter: CIRAWFilter) -> Bool {
+        let size = filter.nativeSize
+        return filter.supportedDecoderVersions.contains { $0 != CIRAWDecoderVersion.none } && size.width > 0 && size.height > 0
+    }
+
     /// The file developed with `adjustments`. A nil `decoderVersion` uses the system's current default.
     public static func develop(
         contentsOf url: URL,
@@ -67,9 +79,9 @@ public struct RAWDevelop: Sendable {
     }
 
     /// The decoder versions the system can develop the file with, and the one it uses by default; nil
-    /// when the file is not RAW.
+    /// when the file is not RAW or this Mac has no decoder for it.
     public static func decoderVersions(contentsOf url: URL) -> (supported: [String], current: String)? {
-        guard isRAW(contentsOf: url), let filter = CIRAWFilter(imageURL: url) else { return nil }
+        guard isRAW(contentsOf: url), let filter = CIRAWFilter(imageURL: url), hasDecoder(filter) else { return nil }
         return (filter.supportedDecoderVersions.map(\.rawValue), filter.decoderVersion.rawValue)
     }
 }

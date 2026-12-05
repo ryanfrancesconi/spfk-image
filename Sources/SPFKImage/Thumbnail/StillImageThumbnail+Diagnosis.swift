@@ -7,7 +7,8 @@ import SPFKBase
 extension StillImageThumbnail {
     /// What the file system and ImageIO report of `url`, for a log line after a decode of it
     /// returned nil: its size, whether it is readable, and a fresh image source's status, image
-    /// count, type and stored pixel size. The path is the caller's to print.
+    /// count, type and stored pixel size, and whether this Mac lacks a decoder for a RAW. The path is
+    /// the caller's to print.
     public static func failureDescription(url: URL) -> String {
         var facts = [
             url.fileSize.map { "\($0) bytes" } ?? "size unknown",
@@ -29,6 +30,10 @@ extension StillImageThumbnail {
             facts.append("\(width) x \(height) px")
         } else {
             facts.append("no pixel size")
+        }
+
+        if RAWDevelop.isRAW(source), !RAWDevelop.hasDecoder(contentsOf: url) {
+            facts.append("no RAW decoder for this camera")
         }
 
         return facts.joined(separator: ", ")

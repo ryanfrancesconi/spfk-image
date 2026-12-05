@@ -11,11 +11,12 @@ extension ImageFormatConverter {
         _ imageSource: CGImageSource,
         index: Int,
         properties: [String: Any],
+        preview: CGImage?,
         to url: URL,
         encoder: any ImageFileEncoder,
         size: PixelSize?
     ) throws {
-        let image = try renderedImage(imageSource, index: index, properties: properties, size: size)
+        let image = try renderedImage(imageSource, index: index, properties: properties, preview: preview, size: size)
 
         let metadata = try Self.encoderMetadata(
             imageSource,
