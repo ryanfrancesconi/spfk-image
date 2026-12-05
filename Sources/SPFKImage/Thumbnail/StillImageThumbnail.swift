@@ -175,8 +175,8 @@ public enum StillImageThumbnail {
     }
 
     /// The stored pixel dimensions, before orientation; for a vector file, the document's size in
-    /// its own units. A RAW whose image ImageIO cannot size reports its sensor size. `nil` when they
-    /// cannot be read.
+    /// its own units. A RAW whose image ImageIO cannot size reports its embedded preview's size. `nil`
+    /// when they cannot be read.
     public static func sourceSize(of url: URL) -> CGSize? {
         #if os(macOS)
             if rendersThroughNSImage(url) {
@@ -192,20 +192,17 @@ public enum StillImageThumbnail {
             return CGSize(width: width, height: height)
         }
 
-        return sensorSize(of: source)
+        return rawPreviewSize(of: source)
     }
 
-    /// The `{raw}` container's `SensorSize`, which needs no decode.
-    public static func sensorSize(of source: CGImageSource) -> CGSize? {
-        guard let properties = CGImageSourceCopyProperties(source, nil) as? [String: Any],
-              let raw = properties["{raw}"] as? [String: Any],
-              let sensor = raw["SensorSize"] as? [String: Any],
-              let width = sensor["Width"] as? CGFloat,
-              let height = sensor["Height"] as? CGFloat,
-              width > 0, height > 0
+    /// A RAW's full embedded preview size, stored layout: the camera's cropped image, which the
+    /// `{raw}` `SensorSize` overstates. Decodes the preview, so ask only when the pixel keys are absent.
+    public static func rawPreviewSize(of source: CGImageSource) -> CGSize? {
+        guard RAWDevelop.isRAW(source),
+              let preview = embeddedPreview(of: source, maxPixelSize: Int(Int32.max), appliesOrientationTag: false)
         else { return nil }
 
-        return CGSize(width: width, height: height)
+        return CGSize(width: preview.width, height: preview.height)
     }
 
     /// Whether `url` renders sharply at any size, so a decode need not stop at its source size.

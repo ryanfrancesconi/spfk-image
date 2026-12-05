@@ -111,8 +111,8 @@ final class RAWNoDecoderTests: BinTestCase {
         #expect(try pixels(developed) != pixels(plain))
     }
 
-    @Test func theSourceSizeIsTheSensorSize() throws {
-        #expect(StillImageThumbnail.sourceSize(of: try sample(Self.undecodable)) == CGSize(width: 6064, height: 4040))
+    @Test func theSourceSizeIsThePreviewSize() throws {
+        #expect(StillImageThumbnail.sourceSize(of: try sample(Self.undecodable)) == CGSize(width: 6048, height: 4032))
     }
 
     @Test func theFailureDescriptionSaysThereIsNoDecoder() throws {
