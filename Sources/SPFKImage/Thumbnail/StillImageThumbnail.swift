@@ -94,28 +94,56 @@ public enum StillImageThumbnail {
             kCGImageSourceCreateThumbnailWithTransform: fileOrientation == nil,
         ]
 
+        let isRAW = RAWDevelop.isRAW(source)
+
+        if isRAW, sourceOption == kCGImageSourceCreateThumbnailFromImageIfAbsent {
+            return orientedIfNeeded(
+                embeddedPreview(of: source, maxPixelSize: maxPixelSize, appliesOrientationTag: fileOrientation == nil),
+                by: fileOrientation
+            )
+        }
+
         // A RAW that does not decode, for want of a decoder or from damage, still shows its embedded preview.
         let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-            ?? (sourceOption == kCGImageSourceCreateThumbnailFromImageAlways && RAWDevelop.isRAW(source)
+            ?? (sourceOption == kCGImageSourceCreateThumbnailFromImageAlways && isRAW
                 ? embeddedPreview(of: source, maxPixelSize: maxPixelSize, appliesOrientationTag: fileOrientation == nil)
                 : nil)
 
-        guard let image = decoded else { return nil }
+        return orientedIfNeeded(decoded, by: fileOrientation)
+    }
+
+    private static func orientedIfNeeded(_ image: CGImage?, by fileOrientation: OrientationEdit?) -> CGImage? {
+        guard let image else { return nil }
         guard let fileOrientation, !fileOrientation.isIdentity else { return image }
 
         return oriented(image, by: fileOrientation)
     }
+
+    /// The smallest size ``embeddedPreview(of:maxPixelSize:appliesOrientationTag:)`` asks ImageIO for.
+    /// At 160 px and below ImageIO answers with the camera's thumbnail, which some cameras store
+    /// letterboxed (the Nikon ZR's 160x120 holds a 3:2 picture); 161 already gives the preview.
+    static let embeddedPreviewFloor = 256
 
     /// The file's embedded preview, its long edge at most `maxPixelSize`. Stored pixels keep their
     /// layout unless `appliesOrientationTag`.
     static func embeddedPreview(of source: CGImageSource, maxPixelSize: Int, appliesOrientationTag: Bool) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceThumbnailMaxPixelSize: max(maxPixelSize, embeddedPreviewFloor),
             kCGImageSourceCreateThumbnailWithTransform: appliesOrientationTag,
         ]
 
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+
+        let longEdge = max(image.width, image.height)
+        guard longEdge > maxPixelSize, maxPixelSize > 0 else { return image }
+
+        // The short side truncates, as ImageIO's own.
+        let short = max(1, (Double(min(image.width, image.height) * maxPixelSize) / Double(longEdge)).rounded(.down))
+        let size = image.width >= image.height
+            ? CGSize(width: Double(maxPixelSize), height: short)
+            : CGSize(width: short, height: Double(maxPixelSize))
+        return image.scaled(to: size)
     }
 
     /// Whether the file stores a thumbnail for its first image, read from the container without
