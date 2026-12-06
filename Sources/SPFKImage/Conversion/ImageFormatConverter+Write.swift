@@ -99,7 +99,7 @@ extension ImageFormatConverter {
             throw ImageConversionError.unreadable(source.input)
         }
 
-        let preview = undevelopablePreview(imageSource, properties: properties)
+        let preview = undevelopablePreview(imageSource)
 
         if let preview {
             properties[kCGImagePropertyPixelWidth as String] = preview.width
@@ -163,13 +163,19 @@ extension ImageFormatConverter {
         try Self.verify(url, displays: limited ?? displayed, tolerance: limited == nil ? 0 : 1)
     }
 
+    /// Whether the embedded preview stands in for the image: a RAW this Mac cannot develop, whatever pixel
+    /// size ImageIO reports for it. `hasDecoder` is read only for a RAW.
+    static func takesEmbeddedPreview(isRAW: Bool, hasDecoder: @autoclosure () -> Bool) -> Bool {
+        isRAW && !hasDecoder()
+    }
+
     /// The full embedded preview of a RAW this Mac has no decoder for, stored pixels as they lie, which
-    /// stands in for the image; nil for any file ImageIO gives a pixel size.
-    func undevelopablePreview(_ imageSource: CGImageSource, properties: [String: Any]) -> CGImage? {
-        guard properties[kCGImagePropertyPixelWidth as String] == nil,
-              RAWDevelop.isRAW(imageSource),
-              !RAWDevelop.hasDecoder(contentsOf: source.input)
-        else { return nil }
+    /// stands in for the image.
+    func undevelopablePreview(_ imageSource: CGImageSource) -> CGImage? {
+        guard Self.takesEmbeddedPreview(
+            isRAW: RAWDevelop.isRAW(imageSource),
+            hasDecoder: RAWDevelop.hasDecoder(contentsOf: source.input)
+        ) else { return nil }
 
         return StillImageThumbnail.embeddedPreview(of: imageSource, maxPixelSize: Int(Int32.max), appliesOrientationTag: false)
     }
