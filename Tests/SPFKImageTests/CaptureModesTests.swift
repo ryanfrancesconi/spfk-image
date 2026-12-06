@@ -23,8 +23,8 @@ final class CaptureModesTests: BinTestCase {
         #expect(modes == decoded)
     }
 
-    @Test func aStereoPairReadsAsSpatial() throws {
-        let url = try AdjustmentFileFixtures.stereoPairHEIC(in: bin)
+    @Test func aStereoPairReadsAsSpatial() async throws {
+        let url = try await AdjustmentFileFixtures.stereoPairHEIC(in: bin)
 
         #expect(try CaptureModesOracle.read(url) == .spatial)
     }

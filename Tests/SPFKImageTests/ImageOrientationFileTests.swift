@@ -136,8 +136,8 @@ final class ImageOrientationFileTests {
         #expect(!FileManager.default.fileExists(atPath: output.path))
     }
 
-    @Test func theRewriteTurnsBothEyesOfAStereoPair() throws {
-        let source = try AdjustmentFileFixtures.stereoPairHEIC(in: directory)
+    @Test func theRewriteTurnsBothEyesOfAStereoPair() async throws {
+        let source = try await AdjustmentFileFixtures.stereoPairHEIC(in: directory)
         let output = output(for: source)
 
         try OrientationEdit.right.rewriteFile(source: source, destination: output)

@@ -22,6 +22,13 @@ final class RAWNoDecoderTests: BinTestCase {
         try #require(RAWSamples.url(name), "\(name) is not in the samples folder")
     }
 
+    /// A RAW decode blocks its thread, so it runs in a `BlockingCallLimiter` slot.
+    private func make(_ url: URL, maxPixelSize: Int, allowsEmbeddedThumbnail: Bool) async -> CGImage? {
+        await BlockingCallLimiter.shared.run {
+            StillImageThumbnail.make(url: url, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail)
+        }
+    }
+
     private func longEdge(_ image: CGImage) -> Int {
         max(image.width, image.height)
     }
@@ -55,9 +62,9 @@ final class RAWNoDecoderTests: BinTestCase {
         #expect(throws: RAWDevelopError.noDecoder) { try RAWDevelop.Session(contentsOf: url) }
     }
 
-    @Test func aDisplayDecodeFallsBackToTheEmbeddedPreview() throws {
+    @Test func aDisplayDecodeFallsBackToTheEmbeddedPreview() async throws {
         let url = try sample(Self.undecodable)
-        let image = try #require(StillImageThumbnail.make(url: url, maxPixelSize: 4000, allowsEmbeddedThumbnail: false))
+        let image = try #require(await make(url, maxPixelSize: 4000, allowsEmbeddedThumbnail: false))
 
         #expect(longEdge(image) == 4000)
     }
@@ -65,9 +72,9 @@ final class RAWNoDecoderTests: BinTestCase {
     /// The camera's own thumbnail is 4:3, letterboxing the 3:2 picture; ImageIO answers with it at
     /// 160 px and below.
     @Test(arguments: [false, true])
-    func aSmallDecodeIsThePictureNotTheLetterboxedThumbnail(allowsEmbeddedThumbnail: Bool) throws {
+    func aSmallDecodeIsThePictureNotTheLetterboxedThumbnail(allowsEmbeddedThumbnail: Bool) async throws {
         let url = try sample(Self.undecodable)
-        let image = try #require(StillImageThumbnail.make(url: url, maxPixelSize: 128, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail))
+        let image = try #require(await make(url, maxPixelSize: 128, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail))
 
         #expect(image.width == 128 && image.height == 85)
     }
@@ -82,16 +89,16 @@ final class RAWNoDecoderTests: BinTestCase {
         #expect(developed.width == 128 && developed.height == 85)
     }
 
-    @Test func aDecodableRAWsSmallThumbnailKeepsItsSize() throws {
+    @Test func aDecodableRAWsSmallThumbnailKeepsItsSize() async throws {
         let url = try sample(Self.decodable)
-        let image = try #require(StillImageThumbnail.make(url: url, maxPixelSize: 128, allowsEmbeddedThumbnail: true))
+        let image = try #require(await make(url, maxPixelSize: 128, allowsEmbeddedThumbnail: true))
 
         #expect(image.width == 128 && image.height == 85)
     }
 
-    @Test func aDecodableRAWStillDecodesAboveItsEmbeddedPreview() throws {
+    @Test func aDecodableRAWStillDecodesAboveItsEmbeddedPreview() async throws {
         let url = try sample(Self.decodable)
-        let image = try #require(StillImageThumbnail.make(url: url, maxPixelSize: 4000, allowsEmbeddedThumbnail: false))
+        let image = try #require(await make(url, maxPixelSize: 4000, allowsEmbeddedThumbnail: false))
 
         // Its largest embedded preview is 1920 px wide.
         #expect(longEdge(image) == 4000)
@@ -104,7 +111,7 @@ final class RAWNoDecoderTests: BinTestCase {
         )
 
         let developed = try await StillImageThumbnail.developed(url: url, maxPixelSize: 1000, recipe: recipe)
-        let plain = try #require(StillImageThumbnail.make(url: url, maxPixelSize: 1000, allowsEmbeddedThumbnail: false))
+        let plain = try #require(await make(url, maxPixelSize: 1000, allowsEmbeddedThumbnail: false))
 
         #expect(longEdge(developed) == 1000)
         #expect(developed.width == plain.width && developed.height == plain.height)

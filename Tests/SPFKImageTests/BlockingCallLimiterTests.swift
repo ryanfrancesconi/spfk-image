@@ -37,6 +37,29 @@ final class BlockingCallLimiterTests: BinTestCase {
         #expect(finished == count)
     }
 
+    /// Auto analysis alternating with the HEIC encode of `StillImageEmbeddedThumbnailTests`, more at once than
+    /// there are cores. With the encode unadmitted, this many hang with none complete.
+    @Test func moreAutoAndHEICThumbnailEncodesThanCoresAllFinish() async throws {
+        let count = ProcessInfo.processInfo.activeProcessorCount + 2
+
+        let finished = try await withThrowingTaskGroup(of: Bool.self) { group in
+            for index in 0 ..< count {
+                group.addTask { [bin] in
+                    if index.isMultiple(of: 2) {
+                        return await ImageAdjustmentRenderer.autoAdjustments(contentsOf: TestBundleResources.shared.songbird) != nil
+                    }
+
+                    let url = try await StillImageEmbeddedThumbnailTests.writeHEIC(named: "thumbnail-\(index).heic", embedsThumbnail: true, in: bin)
+                    return url.exists
+                }
+            }
+
+            return try await group.reduce(0) { $0 + ($1 ? 1 : 0) }
+        }
+
+        #expect(finished == count)
+    }
+
     /// AVIF renders alternating with AVIF conversions, more at once than there are cores. Ungated, this many
     /// hang with none complete.
     @Test func moreAVIFRendersAndConversionsThanCoresAllFinish() async throws {

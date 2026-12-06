@@ -219,9 +219,9 @@ struct RAWDevelopComparisonFiles {
         let upright = CIImage(cgImageSource: source, index: CGImageSourceGetPrimaryImageIndex(source), options: [.applyOrientationProperty: true])
         let adjusted = ImageAdjustmentRenderer.apply(ImageFormatConverterRAWTests.darker, to: upright)
         let space = try #require(upright.colorSpace ?? CGColorSpace(name: CGColorSpace.displayP3))
-        let image = try #require(CIContext().createCGImage(adjusted, from: adjusted.extent, format: .RGBA8, colorSpace: space))
-
+        // The render decodes the RAW and the HEIC encode can block, so both run in one slot.
         try await BlockingCallLimiter.shared.run {
+            let image = try #require(CIContext().createCGImage(adjusted, from: adjusted.extent, format: .RGBA8, colorSpace: space))
             guard let destination = CGImageDestinationCreateWithURL(after as CFURL, UTType.heic.identifier as CFString, 1, nil) else {
                 throw ImageConversionError.unwritableType(UTType.heic.identifier)
             }

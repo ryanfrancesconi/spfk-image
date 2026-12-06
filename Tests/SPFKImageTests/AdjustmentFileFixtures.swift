@@ -252,8 +252,13 @@ enum AdjustmentFileFixtures {
         return url
     }
 
-    /// A HEIC holding the songbird twice, grouped as a stereo pair the way a spatial photo is.
-    static func stereoPairHEIC(in directory: URL) throws -> URL {
+    /// A HEIC holding the songbird twice, grouped as a stereo pair the way a spatial photo is. The HEIC
+    /// encode can block its thread, so it runs in a `BlockingCallLimiter` slot.
+    static func stereoPairHEIC(in directory: URL) async throws -> URL {
+        try await BlockingCallLimiter.shared.run { try makeStereoPairHEIC(in: directory) }
+    }
+
+    private static func makeStereoPairHEIC(in directory: URL) throws -> URL {
         let url = directory.appendingPathComponent("stereo.heic")
         let image = try songbird()
 

@@ -14,7 +14,15 @@ import UniformTypeIdentifiers
 /// for one regardless. The errors ImageIO logs for an absent one are not observable from a test.
 @Suite(.tags(.file))
 final class StillImageEmbeddedThumbnailTests: BinTestCase {
-    private func writeHEIC(named name: String, embedsThumbnail: Bool) throws -> URL {
+    /// A 1200×800 HEIC, written while holding a `BlockingCallLimiter` slot: the encode may run on the
+    /// software HEVC encoder, which blocks its thread.
+    static func writeHEIC(named name: String, embedsThumbnail: Bool, in directory: URL) async throws -> URL {
+        let url = directory.appendingPathComponent(name)
+        try await BlockingCallLimiter.shared.run { try encodeHEIC(to: url, embedsThumbnail: embedsThumbnail) }
+        return url
+    }
+
+    private static func encodeHEIC(to url: URL, embedsThumbnail: Bool) throws {
         let width = 1200, height = 800
         let context = try #require(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -27,12 +35,10 @@ final class StillImageEmbeddedThumbnailTests: BinTestCase {
         context.fill(CGRect(x: 100, y: 100, width: 400, height: 300))
         let image = try #require(context.makeImage())
 
-        let url = bin.appendingPathComponent(name)
         let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
         let options: [CFString: Any] = [kCGImageDestinationEmbedThumbnail: embedsThumbnail]
         CGImageDestinationAddImage(destination, image, options as CFDictionary)
-        #expect(CGImageDestinationFinalize(destination))
-        return url
+        try #require(CGImageDestinationFinalize(destination))
     }
 
     private func source(_ url: URL) throws -> CGImageSource {
@@ -51,15 +57,15 @@ final class StillImageEmbeddedThumbnailTests: BinTestCase {
     }
 
     @Test(arguments: [false, true])
-    func aHEICReportsWhetherItStoresAThumbnail(embedsThumbnail: Bool) throws {
-        let url = try writeHEIC(named: "embeds-\(embedsThumbnail).heic", embedsThumbnail: embedsThumbnail)
+    func aHEICReportsWhetherItStoresAThumbnail(embedsThumbnail: Bool) async throws {
+        let url = try await Self.writeHEIC(named: "embeds-\(embedsThumbnail).heic", embedsThumbnail: embedsThumbnail, in: bin)
 
         #expect(StillImageThumbnail.hasEmbeddedThumbnail(try source(url)) == embedsThumbnail)
     }
 
     @Test(arguments: [false, true])
-    func aHEICDecodesToTheSizeImageIOGaveWithoutTheCheck(embedsThumbnail: Bool) throws {
-        let url = try writeHEIC(named: "decode-\(embedsThumbnail).heic", embedsThumbnail: embedsThumbnail)
+    func aHEICDecodesToTheSizeImageIOGaveWithoutTheCheck(embedsThumbnail: Bool) async throws {
+        let url = try await Self.writeHEIC(named: "decode-\(embedsThumbnail).heic", embedsThumbnail: embedsThumbnail, in: bin)
 
         for maxPixelSize in [128, 320, 512] {
             let image = try #require(StillImageThumbnail.make(url: url, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: true))

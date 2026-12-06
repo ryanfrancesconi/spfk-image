@@ -313,7 +313,7 @@ final class ImageAdjustmentFileRenderTests {
     }
 
     @Test func aSpatialPhotoIsRefused() async throws {
-        let source = try AdjustmentFileFixtures.stereoPairHEIC(in: directory)
+        let source = try await AdjustmentFileFixtures.stereoPairHEIC(in: directory)
         let output = destination(for: source)
 
         await #expect(throws: ImageAdjustmentRenderError.spatialPhoto) {
