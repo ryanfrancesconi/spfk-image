@@ -122,6 +122,15 @@ final class RAWNoDecoderTests: BinTestCase {
         #expect(StillImageThumbnail.sourceSize(of: try sample(Self.undecodable)) == CGSize(width: 6048, height: 4032))
     }
 
+    @Test func theDisplayedSizeIsThePreviewSize() throws {
+        let url = try sample(Self.undecodable)
+        let plain = try #require(ImageAdjustmentRenderer.displayedPixelSize(contentsOf: url))
+        let turned = try #require(ImageAdjustmentRenderer.displayedPixelSize(contentsOf: url, fileOrientation: .right))
+
+        #expect(plain.width == 6048 && plain.height == 4032)
+        #expect(turned.width == 4032 && turned.height == 6048)
+    }
+
     @Test func theFailureDescriptionSaysThereIsNoDecoder() throws {
         #expect(StillImageThumbnail.failureDescription(url: try sample(Self.undecodable)).contains("no RAW decoder for this camera"))
         #expect(!StillImageThumbnail.failureDescription(url: try sample(Self.decodable)).contains("no RAW decoder"))

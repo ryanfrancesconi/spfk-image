@@ -44,15 +44,28 @@ extension ImageAdjustmentRenderer {
     }
 
     /// The size the file at `url` displays at, its orientation tag applied, read from its header
-    /// without decoding. `nil` when it cannot be read. Security-scoped access is the caller's.
+    /// without decoding; a RAW whose image ImageIO cannot size decodes its embedded preview for it.
+    /// `nil` when it cannot be read. Security-scoped access is the caller's.
     ///
     /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
     public static func displayedPixelSize(contentsOf url: URL, fileOrientation: OrientationEdit? = nil) -> (width: Int, height: Int)? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
-              let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight as String] as? Int
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
         else { return nil }
+
+        let width: Int
+        let height: Int
+
+        if let keyWidth = properties[kCGImagePropertyPixelWidth as String] as? Int,
+           let keyHeight = properties[kCGImagePropertyPixelHeight as String] as? Int {
+            width = keyWidth
+            height = keyHeight
+        } else if let preview = StillImageThumbnail.rawPreviewSize(of: source) {
+            width = Int(preview.width)
+            height = Int(preview.height)
+        } else {
+            return nil
+        }
 
         let orientation = fileOrientation?.rawValue ?? properties[kCGImagePropertyOrientation as String] as? Int ?? 1
         let size = ImageFormatConverter.displayedSize(width: width, height: height, orientation: orientation)
