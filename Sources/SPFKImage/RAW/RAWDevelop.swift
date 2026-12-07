@@ -64,8 +64,11 @@ public struct RAWDevelop: Sendable {
     }
 
     /// ``Session/developsDifferentlyFromDecode`` without holding a session; false for a file that is
-    /// not RAW or has no decoder. Opens the file's develop, which blocks its thread.
+    /// not RAW or has no decoder. Opens the file's develop, which blocks its thread, unless the file
+    /// records no `BaselineExposure`.
     public static func developsDifferentlyFromDecode(contentsOf url: URL) throws -> Bool {
+        guard recordedBaselineExposure(contentsOf: url) != nil else { return false }
+
         do {
             return try Session(contentsOf: url).developsDifferentlyFromDecode
         } catch RAWDevelopError.noDecoder, RAWDevelopError.unreadable {
