@@ -27,6 +27,10 @@ extension RAWDevelop {
         private let supportsMoireReduction: Bool
         private let supportsLensCorrection: Bool
 
+        /// Whether a develop with no adjustments looks different from the file's plain ImageIO decode:
+        /// true when the decoder's baseline exposure differs from the one the file records.
+        public let developsDifferentlyFromDecode: Bool
+
         /// The RAW section's parameters this file's develop supports.
         public var supportedDevelopParameters: Set<ImageAdjustmentDescription.Parameter> {
             var supported = Set<ImageAdjustmentDescription.Parameter>()
@@ -71,10 +75,12 @@ extension RAWDevelop {
             self.filter = filter
             asShotTemperature = filter.neutralTemperature
             asShotTint = filter.neutralTint
-            defaultExposure = filter.exposure + RAWDevelop.baselineCorrection(
+            let baselineCorrection = RAWDevelop.baselineCorrection(
                 recorded: RAWDevelop.recordedBaselineExposure(contentsOf: url),
                 applied: filter.baselineExposure
             )
+            defaultExposure = filter.exposure + baselineCorrection
+            developsDifferentlyFromDecode = baselineCorrection != 0
             defaultNoiseReduction = filter.luminanceNoiseReductionAmount
             defaultColorNoiseReduction = filter.colorNoiseReductionAmount
             defaultMoireReduction = filter.moireReductionAmount

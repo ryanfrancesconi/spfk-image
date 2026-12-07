@@ -28,4 +28,12 @@ struct RAWDevelopBaselineTests {
 
         #expect(RAWDevelop.recordedBaselineExposure(contentsOf: url) == nil)
     }
+
+    @Test func aFileThatIsNotRAWDevelopsAsItDecodes() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+        try Data("not an image".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        #expect(try !RAWDevelop.developsDifferentlyFromDecode(contentsOf: url))
+    }
 }

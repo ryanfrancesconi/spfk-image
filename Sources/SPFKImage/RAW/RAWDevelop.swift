@@ -63,6 +63,16 @@ public struct RAWDevelop: Sendable {
         return hasDecoder(filter)
     }
 
+    /// ``Session/developsDifferentlyFromDecode`` without holding a session; false for a file that is
+    /// not RAW or has no decoder. Opens the file's develop, which blocks its thread.
+    public static func developsDifferentlyFromDecode(contentsOf url: URL) throws -> Bool {
+        do {
+            return try Session(contentsOf: url).developsDifferentlyFromDecode
+        } catch RAWDevelopError.noDecoder, RAWDevelopError.unreadable {
+            return false
+        }
+    }
+
     /// Reads the output's extent, which is lazy and renders nothing.
     static func hasDecoder(_ filter: CIRAWFilter) -> Bool {
         hasDecoder(
