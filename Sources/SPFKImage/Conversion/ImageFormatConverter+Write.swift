@@ -100,6 +100,7 @@ extension ImageFormatConverter {
         }
 
         let preview = undevelopablePreview(imageSource)
+        let develops = try developsRAW(imageSource, preview: preview)
 
         if let preview {
             properties[kCGImagePropertyPixelWidth as String] = preview.width
@@ -122,7 +123,9 @@ extension ImageFormatConverter {
                 throw ImageConversionError.exceedsMaxPixelSize(type.identifier, maxPixelSize)
             }
 
-            try encode(imageSource, index: index, properties: properties, preview: preview, to: url, encoder: encoder, size: limited)
+            try encode(
+                imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, encoder: encoder, size: limited
+            )
             try Self.verify(url, displays: written, tolerance: limited == nil ? 0 : 1)
             return
         }
@@ -132,7 +135,7 @@ extension ImageFormatConverter {
             orientation: orientation,
             colorModel: properties[kCGImagePropertyColorModel as String] as? String,
             resizes: limited != nil,
-            adjusts: source.rendersEdits || preview != nil,
+            adjusts: source.rendersEdits || preview != nil || develops,
             metadata: source.options.metadata
         )
 
@@ -146,18 +149,18 @@ extension ImageFormatConverter {
                 )
             } catch ImageConversionError.encodeFailed {
                 // ImageIO cannot transcode some pairs, HEIC into a HEIF sequence among them.
-                try render(imageSource, index: index, properties: properties, preview: preview, to: url, type: type, size: limited)
+                try render(imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, type: type, size: limited)
             }
 
         case .rewrap:
             do {
                 try rewrap(imageSource, index: index, properties: properties, to: url, type: type)
             } catch ImageConversionError.encodeFailed {
-                try render(imageSource, index: index, properties: properties, preview: preview, to: url, type: type, size: limited)
+                try render(imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, type: type, size: limited)
             }
 
         case .render:
-            try render(imageSource, index: index, properties: properties, preview: preview, to: url, type: type, size: limited)
+            try render(imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, type: type, size: limited)
         }
 
         try Self.verify(url, displays: limited ?? displayed, tolerance: limited == nil ? 0 : 1)
@@ -178,6 +181,23 @@ extension ImageFormatConverter {
         ) else { return nil }
 
         return StillImageThumbnail.embeddedPreview(of: imageSource, maxPixelSize: Int(Int32.max), appliesOrientationTag: false)
+    }
+
+    /// Whether a RAW input is developed through ``RAWDevelop`` rather than decoded by ImageIO: when the
+    /// source needs the develop, or when the develop differs from the decode. `differsFromDecode` opens the
+    /// file's develop, so it is read only when nothing else decides.
+    static func developsRAW(isRAW: Bool, takesPreview: Bool, needsDevelop: Bool, differsFromDecode: @autoclosure () throws -> Bool) rethrows -> Bool {
+        guard isRAW, !takesPreview else { return false }
+        return try needsDevelop || differsFromDecode()
+    }
+
+    func developsRAW(_ imageSource: CGImageSource, preview: CGImage?) throws -> Bool {
+        try Self.developsRAW(
+            isRAW: RAWDevelop.isRAW(imageSource),
+            takesPreview: preview != nil,
+            needsDevelop: source.developsRAW,
+            differsFromDecode: RAWDevelop.developsDifferentlyFromDecode(contentsOf: source.input)
+        )
     }
 
     static func verify(_ url: URL, displays expected: PixelSize, tolerance: Int) throws {

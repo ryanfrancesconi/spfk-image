@@ -70,7 +70,7 @@ public struct ImageConversionSource: Sendable {
         hasAdjustments || !orientation.isIdentity || !crop.isIdentity || rawDecoderVersion != nil || fileOrientation != nil
     }
 
-    /// Whether a RAW input is developed through ``RAWDevelop`` rather than decoded by ImageIO.
+    /// Whether an edit needs a RAW input developed through ``RAWDevelop`` rather than decoded by ImageIO.
     var developsRAW: Bool {
         hasAdjustments || rawDecoderVersion != nil
     }
