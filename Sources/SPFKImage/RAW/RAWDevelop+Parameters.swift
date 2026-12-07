@@ -21,12 +21,23 @@ extension RAWDevelop {
     /// differs from the default develop. Noise Reduction and the RAW section count, whether or not a
     /// given file supports them.
     public static func takesAny(of adjustments: ImageAdjustmentDescription) -> Bool {
-        let file = FileValues(
-            asShotTemperature: 5000, asShotTint: 0, colorNoiseReduction: 0.5, moireReduction: 0.5, lensCorrection: true,
-            supportsLuminanceNoiseReduction: true, supportsColorNoiseReduction: true, supportsMoireReduction: true,
-            supportsLensCorrection: true
-        )
-        return Parameters(adjustments, file: file).remaining != adjustments.effective
+        Parameters(adjustments, file: .supportingEverything).remaining != adjustments.effective
+    }
+
+    /// `adjustments`' effective values divided between the develop and the renderer, as a file whose
+    /// develop supports every parameter divides them. A file lacking one leaves it in its develop's
+    /// own ``Developed/remaining``.
+    public static func split(
+        _ adjustments: ImageAdjustmentDescription
+    ) -> (develop: ImageAdjustmentDescription, remaining: ImageAdjustmentDescription) {
+        let effective = adjustments.effective
+        let remaining = Parameters(effective, file: .supportingEverything).remaining
+
+        var develop = ImageAdjustmentDescription()
+        for parameter in ImageAdjustmentDescription.Parameter.allCases where remaining[parameter] != effective[parameter] {
+            develop[parameter] = effective[parameter]
+        }
+        return (develop, remaining)
     }
 
     /// What one file's develop starts from, read before any develop.
@@ -41,6 +52,13 @@ extension RAWDevelop {
         var supportsColorNoiseReduction: Bool
         var supportsMoireReduction: Bool
         var supportsLensCorrection: Bool
+
+        /// Any file's values, for a division that does not depend on them.
+        static let supportingEverything = FileValues(
+            asShotTemperature: 5000, asShotTint: 0, colorNoiseReduction: 0.5, moireReduction: 0.5, lensCorrection: true,
+            supportsLuminanceNoiseReduction: true, supportsColorNoiseReduction: true, supportsMoireReduction: true,
+            supportsLensCorrection: true
+        )
     }
 
     /// The filter amount for `value`, a RAW section position relative to `fileDefault`: 0 is the

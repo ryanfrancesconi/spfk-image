@@ -146,6 +146,39 @@ struct RAWDevelopParametersTests {
         #expect(RAWDevelop.takesAny(of: ImageAdjustmentDescription(light: .init(exposure: -1.5))))
     }
 
+    @Test func splitDividesEachValueBetweenTheDevelopAndTheRenderer() {
+        var description = ImageAdjustmentDescription(light: .init(exposure: 1.05))
+        description[.contrast] = 0.4
+        description[.tint] = 0.2
+        description[.noiseReduction] = 0.3
+        description[.moireReduction] = -0.4
+        description[.vignette] = 0.5
+        description.bypassed = [.vignette]
+
+        let split = RAWDevelop.split(description)
+
+        var develop = ImageAdjustmentDescription(light: .init(exposure: 1.05))
+        develop[.tint] = 0.2
+        develop[.noiseReduction] = 0.3
+        develop[.moireReduction] = -0.4
+        #expect(split.develop == develop)
+
+        var remaining = ImageAdjustmentDescription()
+        remaining[.contrast] = 0.4
+        #expect(split.remaining == remaining)
+    }
+
+    @Test func splitLeavesAnEditTheDevelopTakesNothingOfWhole() {
+        var description = ImageAdjustmentDescription()
+        description[.contrast] = 0.4
+        description[.saturation] = -0.2
+
+        let split = RAWDevelop.split(description)
+
+        #expect(split.develop.isEmpty)
+        #expect(split.remaining == description)
+    }
+
     /// A step inserted ahead of the develop's steps would run after the develop it should precede.
     @Test func theDevelopTakesExactlyTheFirstRenderSteps() {
         #expect(Array(RenderStep.allCases.prefix(RAWDevelop.developSteps.count)) == RAWDevelop.developSteps)
