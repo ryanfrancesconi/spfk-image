@@ -36,6 +36,10 @@ conversion over Core Image and ImageIO.
   is supplied for, such as [spfk-webp](https://github.com/ryanfrancesconi/spfk-webp) and
   [spfk-jxl](https://github.com/ryanfrancesconi/spfk-jxl).
 
+## Concurrency
+
+Blocking RAW decodes, file renders and conversions wait for a `BlockingCallLimiter` slot.
+
 ## About
 
 Spongefork is the personal software projects of musician and developer [Ryan Francesconi](https://spongefork.com). Dedicated to creative sound manipulation, his first application, Spongefork, was released in 1999 for macOS 8. From 2026, Spongefork returns as his software container for more musical experimentation. In addition to [software releases](https://spongefork.com/shadowtag/), open source components can be found on his [GitHub page](https://github.com/ryanfrancesconi).
