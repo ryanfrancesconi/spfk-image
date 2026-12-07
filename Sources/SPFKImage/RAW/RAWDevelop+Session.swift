@@ -15,6 +15,7 @@ extension RAWDevelop {
         // The filter's own values before any develop, which each develop returns to when it sets nothing.
         private let asShotTemperature: Float
         private let asShotTint: Float
+        /// The filter's exposure plus ``RAWDevelop/baselineCorrection(recorded:applied:)``.
         private let defaultExposure: Float
         private let defaultNoiseReduction: Float
         private let defaultColorNoiseReduction: Float
@@ -70,7 +71,10 @@ extension RAWDevelop {
             self.filter = filter
             asShotTemperature = filter.neutralTemperature
             asShotTint = filter.neutralTint
-            defaultExposure = filter.exposure
+            defaultExposure = filter.exposure + RAWDevelop.baselineCorrection(
+                recorded: RAWDevelop.recordedBaselineExposure(contentsOf: url),
+                applied: filter.baselineExposure
+            )
             defaultNoiseReduction = filter.luminanceNoiseReductionAmount
             defaultColorNoiseReduction = filter.colorNoiseReductionAmount
             defaultMoireReduction = filter.moireReductionAmount
@@ -88,7 +92,7 @@ extension RAWDevelop {
             let parameters = Parameters(adjustments, file: fileValues)
 
             // Assigned only on a change, so an untouched filter develops exactly as a new one does.
-            let exposure = parameters.exposure == 0 ? defaultExposure : Float(parameters.exposure)
+            let exposure = defaultExposure + Float(parameters.exposure)
             if filter.exposure != exposure { filter.exposure = exposure }
 
             let temperature = parameters.neutralTemperature.map(Float.init) ?? asShotTemperature
