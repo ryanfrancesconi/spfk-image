@@ -5,7 +5,7 @@ import PackageDescription
 
 let package = Package(
     name: "spfk-image",
-    platforms: [.macOS(.v13), .iOS(.v16),],
+    platforms: [.macOS(.v15), .iOS(.v18),],
     products: [
         .library(
             name: "SPFKImage",
