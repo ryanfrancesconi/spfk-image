@@ -29,6 +29,8 @@ conversion over Core Image and ImageIO.
 - How a photo was captured (RAW, HDR, Portrait, Live Photo), read from its metadata without
   decoding
 - A flatten that puts a transparent picture on a light or dark background, chosen from its ink
+- A sharded disk cache of thumbnails and full-quality images keyed by file URL (`ImageDataStore`),
+  which hardlinks identical pixels rather than writing them twice
 - A byte fingerprint for exact matches, and a perceptual hash for images that look the same across
   re-encoding and resizing
 - Format conversion to a new file (`ImageFormatConverter`), keeping gain maps and a chosen share of
@@ -39,6 +41,7 @@ conversion over Core Image and ImageIO.
 ## Concurrency
 
 Blocking RAW decodes, file renders and conversions wait for a `BlockingCallLimiter` slot.
+`ImageDataStore` is an actor; its thumbnail fetches run off the actor and decode before they return.
 
 ## About
 
