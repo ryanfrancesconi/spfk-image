@@ -14,7 +14,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/ryanfrancesconi/spfk-base", from: "1.10.0"),
-        .package(url: "https://github.com/ryanfrancesconi/spfk-filesystem", from: "1.2.4"),
+        .package(url: "https://github.com/ryanfrancesconi/spfk-filesystem", from: "1.16.0"),
         .package(url: "https://github.com/ryanfrancesconi/spfk-testing", from: "1.10.0"),
     ],
     targets: [
