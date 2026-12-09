@@ -4,7 +4,7 @@ import Foundation
 import SPFKBase
 import UniformTypeIdentifiers
 
-/// Why ``ImageAdjustmentRenderer/renderFile(_:orientation:source:destination:quality:)`` or
+/// Why ``ImageAdjustmentRenderer/renderFile(_:orientation:crop:sizeLimit:resolution:source:destination:quality:stage:)`` or
 /// ``OrientationEdit/rewriteFile(source:destination:)`` wrote nothing.
 public enum ImageAdjustmentRenderError: LocalizedError, Equatable, Sendable {
     /// The destination already exists. Nothing was written or removed.

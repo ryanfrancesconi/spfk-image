@@ -85,15 +85,8 @@ extension ImageFormatConverter {
         var bounds = decoded.extent
 
         if let size {
-            let filter = CIFilter.lanczosScaleTransform()
-            filter.inputImage = decoded
-            filter.scale = Float(Double(size.height) / decoded.extent.height)
-            filter.aspectRatio = Float((Double(size.width) / decoded.extent.width) / (Double(size.height) / decoded.extent.height))
-
-            guard let scaled = filter.outputImage else { throw ImageConversionError.renderFailed }
-
-            image = scaled
-            bounds = CGRect(origin: scaled.extent.origin, size: CGSize(width: size.width, height: size.height))
+            guard let scaled = Self.scaled(decoded, to: size) else { throw ImageConversionError.renderFailed }
+            (image, bounds) = scaled
         }
 
         guard let cgImage = Self.context.createCGImage(image, from: bounds, format: format, colorSpace: colorSpace, deferred: false) else {
@@ -101,6 +94,18 @@ extension ImageFormatConverter {
         }
 
         return (cgImage, upright.colorSpace)
+    }
+
+    /// `image` resampled with Lanczos to `size`, and the bounds to render it from. `image` must have a finite extent.
+    static func scaled(_ image: CIImage, to size: PixelSize) -> (image: CIImage, bounds: CGRect)? {
+        let filter = CIFilter.lanczosScaleTransform()
+        filter.inputImage = image
+        filter.scale = Float(Double(size.height) / image.extent.height)
+        filter.aspectRatio = Float((Double(size.width) / image.extent.width) / (Double(size.height) / image.extent.height))
+
+        guard let scaled = filter.outputImage else { return nil }
+
+        return (scaled, CGRect(origin: scaled.extent.origin, size: CGSize(width: size.width, height: size.height)))
     }
 
     /// Writes ``renderedImage(_:index:properties:preview:develops:size:target:keepsGray:)`` with orientation 1, the scheme's

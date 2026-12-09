@@ -5,7 +5,7 @@ import Foundation
 import ImageIO
 import SPFKBase
 
-/// What ``ImageAdjustmentRenderer/renderFile(_:orientation:source:destination:quality:stage:)`` is doing. A Core
+/// What ``ImageAdjustmentRenderer/renderFile(_:orientation:crop:sizeLimit:resolution:source:destination:quality:stage:)`` is doing. A Core
 /// Image render reports no fraction of its own, so the stage is the only progress it has.
 public enum ImageRenderStage: Sendable {
     case rendering
@@ -22,15 +22,18 @@ extension ImageAdjustmentRenderer {
     /// Crops and adjusts the source's unoriented pixels and writes them with its metadata, its orientation tag
     /// with `orientation` performed, and every auxiliary image (gain maps, depth, mattes) carried unchanged, or
     /// for a crop, the gain maps cropped and the rest dropped. `crop` is in the displayed picture, before
-    /// `orientation`. A format that cannot store an orientation (AVIF) is written upright, with orientation 1,
-    /// and its gain maps turned to match. `destination` must not exist, and exists afterwards only if this
-    /// returns; `source` is never written.
+    /// `orientation`. `sizeLimit` reduces the cropped, turned picture after the rest, which then drops what a
+    /// crop drops; `resolution` is written in pixels per inch. A format that cannot store an orientation (AVIF)
+    /// is written upright, with orientation 1, and its gain maps turned to match. `destination` must not exist,
+    /// and exists afterwards only if this returns; `source` is never written.
     /// `stage` is called as each stage begins, and not after a throw. Waits for a ``BlockingCallLimiter`` slot,
     /// since an AV1 encode blocks its thread.
     public func renderFile(
         _ adjustments: ImageAdjustmentDescription,
         orientation: OrientationEdit = .up,
         crop: CropEdit = CropEdit(),
+        sizeLimit: ImageSizeLimit? = nil,
+        resolution: Double? = nil,
         source: URL,
         destination: URL,
         quality: Double = defaultFileQuality,
@@ -40,8 +43,8 @@ extension ImageAdjustmentRenderer {
             try Task.checkCancellation()
 
             try renderFile(
-                adjustments, orientation: orientation, crop: crop, source: source, destination: destination,
-                quality: quality, expectedOrientation: nil, stage: stage
+                adjustments, orientation: orientation, crop: crop, sizeLimit: sizeLimit, resolution: resolution, source: source,
+                destination: destination, quality: quality, expectedOrientation: nil, stage: stage
             )
         }
     }
@@ -51,6 +54,8 @@ extension ImageAdjustmentRenderer {
         _ adjustments: ImageAdjustmentDescription,
         orientation: OrientationEdit = .up,
         crop: CropEdit = CropEdit(),
+        sizeLimit: ImageSizeLimit? = nil,
+        resolution: Double? = nil,
         source: URL,
         destination: URL,
         quality: Double,
@@ -64,8 +69,8 @@ extension ImageAdjustmentRenderer {
         do {
             let written = try autoreleasepool {
                 try write(
-                    adjustments, orientation: orientation, crop: crop, source: source, destination: destination,
-                    quality: quality, stage: stage
+                    adjustments, orientation: orientation, crop: crop, sizeLimit: sizeLimit, resolution: resolution, source: source,
+                    destination: destination, quality: quality, stage: stage
                 )
             }
 
@@ -93,6 +98,8 @@ extension ImageAdjustmentRenderer {
         _ adjustments: ImageAdjustmentDescription,
         orientation: OrientationEdit,
         crop: CropEdit,
+        sizeLimit: ImageSizeLimit?,
+        resolution: Double?,
         source url: URL,
         destination: URL,
         quality: Double,
@@ -135,18 +142,31 @@ extension ImageAdjustmentRenderer {
         // Baked, the input is the upright decode the crop is drawn on; otherwise the crop is mapped to the stored pixels.
         let stored = bakesOrientation ? crop : crop.unoriented(fileOrientation: tag)
         let kept = stored.apply(to: input)
-        let written = Self.writtenSize(
+        let full = Self.writtenSize(
             kept: stored.keptPixelSize(imageWidth: Int(input.extent.width), imageHeight: Int(input.extent.height)),
             turnedBy: bakesOrientation ? orientation : .up
         )
+        let writtenOrientation = bakesOrientation ? 1 : geometry.orientation
+        let limited = Self.limitedSize(full, by: sizeLimit, orientation: writtenOrientation)
+        let written = limited ?? full
 
-        let rendered = bakesOrientation
+        let drawn = bakesOrientation
             ? orientation.apply(to: Self.apply(adjustments, to: kept).cropped(to: kept.extent))
             : Self.apply(adjustments, to: kept)
 
+        var rendered = drawn
+        var bounds = bakesOrientation ? drawn.extent : kept.extent
+
+        if let limited {
+            guard let scaled = ImageFormatConverter.scaled(drawn.cropped(to: bounds), to: limited) else {
+                throw ImageAdjustmentRenderError.renderFailed
+            }
+            (rendered, bounds) = scaled
+        }
+
         guard let image = context.createCGImage(
             rendered,
-            from: bakesOrientation ? rendered.extent : kept.extent,
+            from: bounds,
             format: format,
             colorSpace: colorSpace,
             deferred: false
@@ -157,10 +177,11 @@ extension ImageAdjustmentRenderer {
         }
 
         // The orientation key is undocumented for this call; without it HEIC is written as 1.
-        let options: [CFString: Any] = [
+        var options: [CFString: Any] = [
             kCGImageDestinationLossyCompressionQuality: quality,
-            kCGImagePropertyOrientation: bakesOrientation ? 1 : geometry.orientation,
+            kCGImagePropertyOrientation: writtenOrientation,
         ]
+        options.merge(ImageFormatConverter.resolutionProperties(resolution)) { $1 }
 
         let fileTag = OrientationEdit(rawValue: tag) ?? .up
 
@@ -172,25 +193,38 @@ extension ImageAdjustmentRenderer {
                     metadata, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, 1 as CFNumber
                 )
                 Self.fitMetadata(
-                    metadata, storedWidth: width, storedHeight: height, before: fileTag, crop: crop, after: orientation, written: written
+                    metadata, storedWidth: width, storedHeight: height, before: fileTag, crop: crop, after: orientation,
+                    written: written, resized: limited != nil
                 )
+                ImageFormatConverter.setResolution(metadata, resolution)
             }
 
             CGImageDestinationAddImageAndMetadata(output, image, metadata, options as CFDictionary)
 
             // Depth and mattes are left out: they would no longer line up with the turned pixels.
             ImageFormatConverter.addGainMaps(from: source, index: 0, before: fileTag, crop: crop, orientation: orientation, to: output)
-        } else if !stored.isIdentity {
+        } else if !stored.isIdentity || limited != nil {
             let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil).flatMap { CGImageMetadataCreateMutableCopy($0) }
 
             if let metadata {
-                Self.fitMetadata(metadata, storedWidth: width, storedHeight: height, before: .up, crop: stored, after: .up, written: written)
+                Self.fitMetadata(
+                    metadata, storedWidth: width, storedHeight: height, before: .up, crop: stored, after: .up,
+                    written: written, resized: limited != nil
+                )
+                ImageFormatConverter.setResolution(metadata, resolution)
             }
 
             CGImageDestinationAddImageAndMetadata(output, image, metadata, options as CFDictionary)
             ImageFormatConverter.addGainMaps(from: source, index: 0, crop: stored, orientation: .up, to: output)
         } else {
-            CGImageDestinationAddImageAndMetadata(output, image, CGImageSourceCopyMetadataAtIndex(source, 0, nil), options as CFDictionary)
+            var metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
+
+            if resolution != nil, let copy = metadata.flatMap({ CGImageMetadataCreateMutableCopy($0) }) {
+                ImageFormatConverter.setResolution(copy, resolution)
+                metadata = copy
+            }
+
+            CGImageDestinationAddImageAndMetadata(output, image, metadata, options as CFDictionary)
 
             for auxiliaryType in ImageFormatConverter.carriedAuxiliaryTypes(cropped: false) {
                 guard let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, auxiliaryType) else { continue }
@@ -202,7 +236,7 @@ extension ImageAdjustmentRenderer {
 
         guard CGImageDestinationFinalize(output) else { throw ImageAdjustmentRenderError.encodeFailed }
 
-        return Geometry(orientation: bakesOrientation ? 1 : geometry.orientation, width: written.width, height: written.height)
+        return Geometry(orientation: writtenOrientation, width: written.width, height: written.height)
     }
 
     /// The written size: the kept size, swapped when `orientation` turns it a quarter.
@@ -212,7 +246,22 @@ extension ImageAdjustmentRenderer {
             : ImageFormatConverter.PixelSize(width: kept.width, height: kept.height)
     }
 
-    /// The written size in EXIF when cropped, and the face regions moved with the pixels.
+    /// The `stored` size `limit` reduces a file to, measured on the size it displays at with `orientation`;
+    /// `nil` when it would not reduce it.
+    private static func limitedSize(
+        _ stored: ImageFormatConverter.PixelSize,
+        by limit: ImageSizeLimit?,
+        orientation: Int
+    ) -> ImageFormatConverter.PixelSize? {
+        let displayed = ImageFormatConverter.displayedSize(width: stored.width, height: stored.height, orientation: orientation)
+
+        guard let limited = limit?.limitedSize(width: displayed.width, height: displayed.height) else { return nil }
+
+        // Displayed to stored: a quarter turn swaps the sides back.
+        return ImageFormatConverter.displayedSize(width: limited.width, height: limited.height, orientation: orientation)
+    }
+
+    /// The written size in EXIF when cropped or resized, and the face regions moved with the pixels.
     private static func fitMetadata(
         _ metadata: CGMutableImageMetadata,
         storedWidth: Int,
@@ -220,9 +269,10 @@ extension ImageAdjustmentRenderer {
         before: OrientationEdit,
         crop: CropEdit,
         after: OrientationEdit,
-        written: ImageFormatConverter.PixelSize
+        written: ImageFormatConverter.PixelSize,
+        resized: Bool
     ) {
-        if !crop.isIdentity {
+        if !crop.isIdentity || resized {
             ImageFormatConverter.setPixelDimensions(metadata, width: written.width, height: written.height)
         }
 
