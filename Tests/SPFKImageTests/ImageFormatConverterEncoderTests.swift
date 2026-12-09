@@ -68,7 +68,7 @@ final class ImageFormatConverterEncoderTests: BinTestCase {
 
     private func convert(_ input: URL, named name: String, encoder: PNGStandInEncoder = .init(), maxPixelSize: Int? = nil) async throws -> URL {
         let output = bin.appending(component: name, directoryHint: .notDirectory).appendingPathExtension("png")
-        let options = ImageConversionOptions(format: UTType.webP.identifier, maxPixelSize: maxPixelSize)
+        let options = ImageConversionOptions(format: UTType.webP.identifier, sizeLimit: maxPixelSize.map { .longEdge(pixels: $0) })
 
         return try await ImageFormatConverter(
             source: ImageConversionSource(input: input, output: output, options: options),

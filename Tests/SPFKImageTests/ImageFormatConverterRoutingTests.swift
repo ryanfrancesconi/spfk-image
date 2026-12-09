@@ -18,6 +18,7 @@ struct ImageFormatConverterRoutingTests {
         orientation: Int = 1,
         colorModel: String? = nil,
         resizes: Bool = false,
+        resizeTranscodes: Bool = true,
         adjusts: Bool = false,
         convertsColor: Bool = false,
         metadata: ImageMetadataCopyScheme = .copyAll,
@@ -30,6 +31,7 @@ struct ImageFormatConverterRoutingTests {
             orientation: orientation,
             colorModel: colorModel ?? rgb,
             resizes: resizes,
+            resizeTranscodes: resizeTranscodes,
             adjusts: adjusts,
             convertsColor: convertsColor,
             metadata: metadata,
@@ -147,6 +149,17 @@ struct ImageFormatConverterRoutingTests {
         #expect(try route(UTType.heic.identifier, resizes: true) == .transcode)
     }
 
+    /// ImageIO's resize takes only a long edge and can miss the short side by a pixel.
+    @Test(.tags(.conversion), arguments: [ImageSizeLimit.shortEdge(pixels: 1080), .fit(width: 1920, height: 1080), .fit(width: nil, height: 1080)])
+    func aResizeIntoHEICBoundByAnExactSideRenders(limit: ImageSizeLimit) throws {
+        #expect(try route(UTType.heic.identifier, resizes: true, resizeTranscodes: limit.transcodesExactly) == .render)
+    }
+
+    @Test(.tags(.conversion), arguments: [ImageSizeLimit.longEdge(pixels: 2048), .percent(50)])
+    func aResizeIntoHEICByLongEdgeOrPercentTranscodes(limit: ImageSizeLimit) throws {
+        #expect(try route(UTType.heic.identifier, resizes: true, resizeTranscodes: limit.transcodesExactly) == .transcode)
+    }
+
     /// AVIF drops the orientation tag and refuses the metadata rewrite, so no scheme transcodes it.
     @Test(arguments: ImageMetadataCopyScheme.allCases)
     func anAVIFAlwaysRenders(metadata: ImageMetadataCopyScheme) throws {
@@ -244,7 +257,7 @@ struct ImageFormatConverterRoutingTests {
 
     @Test func optionsRoundTripThroughJSON() throws {
         let options = ImageConversionOptions(
-            format: UTType.png.identifier, quality: 0.4, maxPixelSize: 2048, conflictScheme: .unique, metadata: .copyAllExceptLocation
+            format: UTType.png.identifier, quality: 0.4, sizeLimit: .longEdge(pixels: 2048), conflictScheme: .unique, metadata: .copyAllExceptLocation
         )
         let decoded = try JSONDecoder().decode(ImageConversionOptions.self, from: JSONEncoder().encode(options))
 
@@ -259,14 +272,6 @@ struct ImageFormatConverterRoutingTests {
         var options = ImageConversionOptions()
         options.quality = 5
         #expect(options.quality == 1)
-    }
-
-    @Test func aNonPositiveMaxPixelSizeMeansTheSourceSize() {
-        #expect(ImageConversionOptions(maxPixelSize: 0).maxPixelSize == nil)
-
-        var options = ImageConversionOptions(maxPixelSize: 100)
-        options.maxPixelSize = -5
-        #expect(options.maxPixelSize == nil)
     }
 
     // MARK: - RAW decoder version

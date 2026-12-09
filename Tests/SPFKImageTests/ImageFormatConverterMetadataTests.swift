@@ -69,7 +69,7 @@ final class ImageFormatConverterMetadataTests: BinTestCase {
             .appendingPathExtension(for: type)
 
         let options = ImageConversionOptions(
-            format: identifier, maxPixelSize: maxPixelSize, conflictScheme: conflictScheme, metadata: metadata
+            format: identifier, sizeLimit: maxPixelSize.map { .longEdge(pixels: $0) }, conflictScheme: conflictScheme, metadata: metadata
         )
 
         return try await ImageFormatConverter(

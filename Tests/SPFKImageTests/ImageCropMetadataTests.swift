@@ -333,7 +333,7 @@ final class ImageCropMetadataTests {
         let output = directory.appendingPathComponent("converted-\(UUID().uuidString).jpg")
 
         _ = try await ImageFormatConverter(source: ImageConversionSource(
-            input: source, output: output, options: ImageConversionOptions(format: UTType.jpeg.identifier, maxPixelSize: 300)
+            input: source, output: output, options: ImageConversionOptions(format: UTType.jpeg.identifier, sizeLimit: .longEdge(pixels: 300))
         )).convert()
 
         let mark = try markCenter(output)

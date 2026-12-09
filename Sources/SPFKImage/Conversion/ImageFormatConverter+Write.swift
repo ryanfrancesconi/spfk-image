@@ -31,6 +31,7 @@ extension ImageFormatConverter {
         orientation: Int,
         colorModel: String?,
         resizes: Bool,
+        resizeTranscodes: Bool,
         adjusts: Bool,
         convertsColor: Bool = false,
         metadata: ImageMetadataCopyScheme,
@@ -64,8 +65,9 @@ extension ImageFormatConverter {
             return .render
         }
 
-        // A resize into JPEG strips EXIF and enlarges a smaller source; into PNG or TIFF it adds alpha.
-        if resizes, type.identifier != UTType.heic.identifier {
+        // A resize into JPEG strips EXIF and enlarges a smaller source; into PNG or TIFF it adds alpha. Into
+        // HEIC it can miss a short side by a pixel.
+        if resizes, type.identifier != UTType.heic.identifier || !resizeTranscodes {
             return .render
         }
 
@@ -128,7 +130,9 @@ extension ImageFormatConverter {
         let fileOrientation = source.inputOrientation(properties).rawValue
         let orientation = source.displayedOrientation(fileOrientation: fileOrientation)
         let displayed = source.displayedSize(width: width, height: height, fileOrientation: fileOrientation)
-        let limited = Self.limitedSize(displayed, maxPixelSize: source.options.maxPixelSize)
+        let limited = source.options.sizeLimit?.limitedSize(width: displayed.width, height: displayed.height).map {
+            PixelSize(width: $0.width, height: $0.height)
+        }
 
         let target = formats.carriesColorProfile(type) ? source.options.colorProfile.colorSpace : nil
 
@@ -155,6 +159,7 @@ extension ImageFormatConverter {
                 orientation: orientation,
                 colorModel: properties[kCGImagePropertyColorModel as String] as? String,
                 resizes: limited != nil,
+                resizeTranscodes: source.options.sizeLimit?.transcodesExactly ?? true,
                 adjusts: adjusts,
                 convertsColor: !adjusts && convertsColor(into: target, imageSource, index: index, properties: properties),
                 metadata: source.options.metadata,
@@ -190,7 +195,7 @@ extension ImageFormatConverter {
                 // Only a limit the image exceeds: JPEG enlarges a smaller image to meet it.
                 try transcode(
                     imageSource, index: index, properties: properties, to: url, type: type,
-                    maxPixelSize: limited == nil ? nil : source.options.maxPixelSize
+                    maxPixelSize: limited.map { max($0.width, $0.height) }
                 )
             } catch ImageConversionError.encodeFailed {
                 // ImageIO cannot transcode some pairs, HEIC into a HEIF sequence among them.

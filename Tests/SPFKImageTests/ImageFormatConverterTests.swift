@@ -79,7 +79,7 @@ final class ImageFormatConverterTests: BinTestCase {
         let sourceSize = try displayedSize(input)
         let limit = max(sourceSize.width, sourceSize.height) / 2
 
-        let converted = try await convert(input, to: output("resized", type), ImageConversionOptions(format: identifier, maxPixelSize: limit))
+        let converted = try await convert(input, to: output("resized", type), ImageConversionOptions(format: identifier, sizeLimit: .longEdge(pixels: limit)))
         let size = try displayedSize(converted.output)
 
         #expect(max(size.width, size.height) == limit)
@@ -87,12 +87,35 @@ final class ImageFormatConverterTests: BinTestCase {
         #expect(try properties(converted.output)[kCGImagePropertyHasAlpha as String] as? Bool != true)
     }
 
+    /// A short edge or a box is written exactly into either type; a long edge or a percent keeps its long edge
+    /// exact, and through the HEIC transcode may miss the short side by a pixel.
+    @Test(.tags(.conversion), arguments: [
+        ImageSizeLimit.shortEdge(pixels: 1000), .fit(width: 1000, height: 1000), .fit(width: 1234, height: nil),
+        .fit(width: nil, height: 1234), .longEdge(pixels: 1000), .percent(50),
+    ], [UTType.jpeg.identifier, UTType.heic.identifier])
+    func eachSizeModeWritesItsConstrainedEdge(limit: ImageSizeLimit, identifier: String) async throws {
+        let type = try #require(UTType(identifier))
+        let input = try AdjustmentFileFixtures.sizedJPEG(width: 1703, height: 2016, in: bin)
+        let expected = try #require(limit.limitedSize(width: 1703, height: 2016))
+
+        let converted = try await convert(input, to: output("sized", type), ImageConversionOptions(format: identifier, sizeLimit: limit))
+        let size = try displayedSize(converted.output)
+
+        switch limit {
+        case .shortEdge, .fit:
+            #expect(size == .init(width: expected.width, height: expected.height))
+        case .longEdge, .percent:
+            #expect(max(size.width, size.height) == max(expected.width, expected.height))
+            #expect(abs(min(size.width, size.height) - min(expected.width, expected.height)) <= 1)
+        }
+    }
+
     @Test func aSourceWithinTheLimitIsNotEnlarged() async throws {
         let input = try await source()
         let sourceSize = try displayedSize(input)
         let limit = max(sourceSize.width, sourceSize.height) * 2
 
-        let converted = try await convert(input, to: output("kept", .jpeg), ImageConversionOptions(maxPixelSize: limit))
+        let converted = try await convert(input, to: output("kept", .jpeg), ImageConversionOptions(sizeLimit: .longEdge(pixels: limit)))
 
         #expect(try displayedSize(converted.output) == sourceSize)
     }
@@ -113,7 +136,7 @@ final class ImageFormatConverterTests: BinTestCase {
         let sourceEXIF = try #require(properties(input)[kCGImagePropertyExifDictionary as String] as? [String: Any])
         try #require(sourceEXIF[kCGImagePropertyExifDateTimeOriginal as String] as? String == AdjustmentFileFixtures.captureDate)
 
-        let converted = try await convert(input, to: output("resized", .jpeg), ImageConversionOptions(maxPixelSize: 400))
+        let converted = try await convert(input, to: output("resized", .jpeg), ImageConversionOptions(sizeLimit: .longEdge(pixels: 400)))
         let written = try properties(converted.output)
 
         let exif = try #require(written[kCGImagePropertyExifDictionary as String] as? [String: Any])
@@ -195,7 +218,7 @@ final class ImageFormatConverterTests: BinTestCase {
         let size = try displayedSize(input)
         let limit = max(size.width, size.height) / 2
 
-        let converted = try await convert(input, to: output("resized-\(format)", .heic), ImageConversionOptions(format: UTType.heic.identifier, maxPixelSize: limit))
+        let converted = try await convert(input, to: output("resized-\(format)", .heic), ImageConversionOptions(format: UTType.heic.identifier, sizeLimit: .longEdge(pixels: limit)))
 
         #expect(try max(displayedSize(converted.output).width, displayedSize(converted.output).height) == limit)
         #expect(format.info(converted.output) != nil)

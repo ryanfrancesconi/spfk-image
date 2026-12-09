@@ -33,7 +33,7 @@ public enum ImageConversionError: LocalizedError, Equatable, Sendable {
         case let .unwritableType(type):
             "This Mac cannot write \(Self.name(of: type))."
         case let .exceedsMaxPixelSize(type, maxPixelSize):
-            "\(Self.name(of: type)) holds images up to \(maxPixelSize) pixels on a side. Set a maximum size to convert this one."
+            "\(Self.name(of: type)) holds images up to \(maxPixelSize) pixels on a side. Set a size to convert this one."
         case .renderFailed:
             "The image could not be rendered."
         case let .encodeFailed(type):

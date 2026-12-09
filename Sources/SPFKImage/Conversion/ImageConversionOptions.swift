@@ -14,9 +14,9 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         didSet { quality = Self.sanitized(quality: quality) }
     }
 
-    /// The longest edge in pixels, or `nil` for the source's own size. A smaller source is not enlarged.
-    public var maxPixelSize: Int? {
-        didSet { maxPixelSize = Self.sanitized(maxPixelSize: maxPixelSize) }
+    /// The size each file is reduced to, or `nil` for the source's own size.
+    public var sizeLimit: ImageSizeLimit? {
+        didSet { sizeLimit = ImageSizeLimit.sanitized(sizeLimit) }
     }
 
     public var conflictScheme: FileConflictScheme
@@ -29,14 +29,14 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
     public init(
         format: String = UTType.jpeg.identifier,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
-        maxPixelSize: Int? = nil,
+        sizeLimit: ImageSizeLimit? = nil,
         conflictScheme: FileConflictScheme = .overwrite,
         metadata: ImageMetadataCopyScheme = .copyAll,
         colorProfile: ImageColorProfile = .keep
     ) {
         self.format = format
         self.quality = Self.sanitized(quality: quality)
-        self.maxPixelSize = Self.sanitized(maxPixelSize: maxPixelSize)
+        self.sizeLimit = ImageSizeLimit.sanitized(sizeLimit)
         self.conflictScheme = conflictScheme
         self.metadata = metadata
         self.colorProfile = colorProfile
@@ -45,20 +45,28 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case format
         case quality
-        case maxPixelSize
+        case sizeLimit
         case conflictScheme
         case metadata
         case colorProfile
     }
 
+    /// Read only: options saved before ``sizeLimit`` held a long edge.
+    private enum LegacyCodingKeys: String, CodingKey {
+        case maxPixelSize
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = ImageConversionOptions()
+        let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
+        let sizeLimit = try container.decodeIfPresent(ImageSizeLimit.self, forKey: .sizeLimit)
+            ?? legacy.decodeIfPresent(Int.self, forKey: .maxPixelSize).map { ImageSizeLimit.longEdge(pixels: $0) }
 
         try self.init(
             format: container.decodeIfPresent(String.self, forKey: .format) ?? defaults.format,
             quality: container.decodeIfPresent(Double.self, forKey: .quality) ?? defaults.quality,
-            maxPixelSize: container.decodeIfPresent(Int.self, forKey: .maxPixelSize),
+            sizeLimit: sizeLimit,
             conflictScheme: container.decodeIfPresent(FileConflictScheme.self, forKey: .conflictScheme) ?? defaults.conflictScheme,
             metadata: container.decodeIfPresent(ImageMetadataCopyScheme.self, forKey: .metadata) ?? defaults.metadata,
             colorProfile: container.decodeIfPresent(ImageColorProfile.self, forKey: .colorProfile) ?? defaults.colorProfile
@@ -68,10 +76,5 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
     private static func sanitized(quality: Double) -> Double {
         guard quality.isFinite else { return ImageAdjustmentRenderer.defaultFileQuality }
         return min(1, max(0, quality))
-    }
-
-    private static func sanitized(maxPixelSize: Int?) -> Int? {
-        guard let maxPixelSize, maxPixelSize > 0 else { return nil }
-        return maxPixelSize
     }
 }

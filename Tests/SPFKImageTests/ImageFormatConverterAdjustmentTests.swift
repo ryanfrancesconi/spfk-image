@@ -125,7 +125,7 @@ final class ImageFormatConverterAdjustmentTests: BinTestCase {
 
         return try await ImageFormatConverter(
             source: ImageConversionSource(
-                input: input, output: output, options: ImageConversionOptions(format: format.identifier, maxPixelSize: maxPixelSize),
+                input: input, output: output, options: ImageConversionOptions(format: format.identifier, sizeLimit: maxPixelSize.map { .longEdge(pixels: $0) }),
                 orientation: orientation, crop: crop
             ),
             formats: formats
@@ -143,7 +143,7 @@ final class ImageFormatConverterAdjustmentTests: BinTestCase {
 
         #expect(source.rendersEdits)
         #expect(ImageFormatConverter.route(
-            to: .heic, orientation: 1, colorModel: nil, resizes: false, adjusts: source.rendersEdits, metadata: .copyAll
+            to: .heic, orientation: 1, colorModel: nil, resizes: false, resizeTranscodes: true, adjusts: source.rendersEdits, metadata: .copyAll
         ) == .render)
     }
 

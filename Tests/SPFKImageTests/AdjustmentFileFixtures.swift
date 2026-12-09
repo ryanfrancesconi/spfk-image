@@ -176,6 +176,30 @@ enum AdjustmentFileFixtures {
         return url
     }
 
+    /// A `width × height` sRGB JPEG with a diagonal gradient, untagged.
+    static func sizedJPEG(width: Int, height: Int, in directory: URL) throws -> URL {
+        let url = directory.appendingPathComponent("sized-\(width)x\(height).jpg")
+
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ),
+              let gradient = CGGradient(
+                  colorsSpace: space,
+                  colors: [CGColor(srgbRed: 0.9, green: 0.3, blue: 0.1, alpha: 1), CGColor(srgbRed: 0.1, green: 0.4, blue: 0.9, alpha: 1)] as CFArray,
+                  locations: nil
+              )
+        else { throw GenerationError(message: "no RGB context") }
+
+        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
+
+        guard let image = context.makeImage() else { throw GenerationError(message: "no image") }
+        try encode(image, to: url, type: .jpeg, metadata: nil)
+
+        return url
+    }
+
     /// A flat CMYK TIFF.
     static func cmykTIFF(in directory: URL) throws -> URL {
         let url = directory.appendingPathComponent("cmyk.tiff")
