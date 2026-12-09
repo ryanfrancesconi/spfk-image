@@ -22,6 +22,7 @@ struct ImageFormatConverterRoutingTests {
         adjusts: Bool = false,
         convertsColor: Bool = false,
         setsResolution: Bool = false,
+        keepsInputType: Bool = false,
         metadata: ImageMetadataCopyScheme = .copyAll,
         sourceType: String? = nil,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
@@ -36,6 +37,7 @@ struct ImageFormatConverterRoutingTests {
             adjusts: adjusts,
             convertsColor: convertsColor,
             setsResolution: setsResolution,
+            keepsInputType: keepsInputType,
             metadata: metadata,
             sourceType: sourceType,
             quality: quality,
@@ -117,11 +119,31 @@ struct ImageFormatConverterRoutingTests {
         #expect(try route(UTType.gif.identifier, metadata: .stripAll, sourceType: UTType.gif.identifier, quality: 1) == .transcode)
     }
 
-    /// A copy keeps the input's own resolution, so one to write is never a copy.
+    /// A JPEG or HEIC takes a resolution in a lossless copy keeping every field. A PNG keeps its own through the
+    /// copy, and a TIFF loses its time zone in it.
     @Test(.tags(.conversion), arguments: [UTType.jpeg.identifier, UTType.heic.identifier, UTType.png.identifier, UTType.tiff.identifier])
-    func aCopyCandidateWithAResolutionIsNotACopy(identifier: String) throws {
+    func aResolutionIsCopiedOnlyIntoAJPEGOrHEIC(identifier: String) throws {
+        let copies = ImageFormatConverter.resolutionCopyTypeIdentifiers.contains(identifier)
         #expect(try route(identifier, sourceType: identifier, quality: 1) == .copy)
-        #expect(try route(identifier, setsResolution: true, sourceType: identifier, quality: 1) != .copy)
+
+        for metadata in [ImageMetadataCopyScheme.copyAll, .copyAllExceptLocation] {
+            for hasOverlay in [false, true] {
+                let route = try route(identifier, setsResolution: true, metadata: metadata, sourceType: identifier, quality: 1, hasOverlay: hasOverlay)
+                #expect((route == .copy) == copies, "\(metadata) \(hasOverlay)")
+            }
+        }
+
+        #expect(try route(identifier, setsResolution: true, metadata: .stripAll, sourceType: identifier, quality: 1) != .copy)
+        #expect(try route(identifier, resizes: true, setsResolution: true, sourceType: identifier, quality: 1) != .copy)
+    }
+
+    /// Kept in its own type, a file taking only a resolution is copied whatever the quality, which encodes nothing.
+    @Test(.tags(.conversion), arguments: [UTType.jpeg.identifier, UTType.heic.identifier])
+    func aResolutionInTheInputsOwnTypeIgnoresQuality(identifier: String) throws {
+        #expect(try route(identifier, setsResolution: true, sourceType: identifier, quality: 0.5) != .copy)
+        #expect(try route(identifier, setsResolution: true, keepsInputType: true, sourceType: identifier, quality: 0.5) == .copy)
+        #expect(try route(identifier, keepsInputType: true, sourceType: identifier, quality: 0.5) != .copy)
+        #expect(try route(identifier, setsResolution: true, keepsInputType: true, metadata: .stripAll, sourceType: identifier, quality: 0.5) != .copy)
     }
 
     /// A resolution changes the route only where the transcode would not keep it: stripped into JPEG.

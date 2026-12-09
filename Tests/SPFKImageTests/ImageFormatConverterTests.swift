@@ -224,6 +224,56 @@ final class ImageFormatConverterTests: BinTestCase {
         #expect(format.info(converted.output) != nil)
     }
 
+    // MARK: - The input's own type
+
+    @Test(.tags(.conversion)) func keepingTheInputTypeWritesAJPEGAsJPEG() async throws {
+        let input = try await source()
+        let written = try await convert(
+            input, to: output("own", .jpeg), ImageConversionOptions(format: UTType.png.identifier, sizeLimit: .longEdge(pixels: 100), keepsInputType: true)
+        )
+
+        #expect(try ResolutionCopyFixtures.contentType(of: written.output) == UTType.jpeg.identifier)
+        #expect(try max(displayedSize(written.output).width, displayedSize(written.output).height) == 100)
+    }
+
+    /// ImageIO reads a `.heif` name as HEIF, which it cannot write; the bytes say HEIC.
+    @Test(.tags(.conversion)) func keepingTheInputTypeWritesAHEICNamedHEIFAsHEIC() async throws {
+        let heic = try await AdjustmentFileFixtures.tagged(.heic, orientation: 1, in: bin)
+        let input = bin.appending(component: "named.heif", directoryHint: .notDirectory)
+        try FileManager.default.moveItem(at: heic, to: input)
+
+        let written = try await convert(
+            input, to: bin.appending(component: "out.heif", directoryHint: .notDirectory),
+            ImageConversionOptions(format: UTType.png.identifier, sizeLimit: .longEdge(pixels: 100), keepsInputType: true)
+        )
+
+        #expect(try ResolutionCopyFixtures.contentType(of: written.output) == UTType.heic.identifier)
+    }
+
+    @Test(.tags(.conversion)) func keepingTheInputTypeAppliesTheColorProfile() async throws {
+        let input = try await ColorProfileFixtures.photo(in: CGColorSpace.displayP3, exifColorSpace: nil, name: "p3", in: bin)
+        try #require(properties(input)[kCGImagePropertyProfileName as String] as? String == ColorProfileFixtures.iccProfileName)
+
+        let written = try await convert(
+            input, to: output("srgb", .jpeg), ImageConversionOptions(format: UTType.png.identifier, colorProfile: .srgb, keepsInputType: true)
+        )
+
+        #expect(try ResolutionCopyFixtures.contentType(of: written.output) == UTType.jpeg.identifier)
+        #expect(try properties(written.output)[kCGImagePropertyProfileName as String] as? String == ImageFormatConverterColorProfileTests.profileName(.srgb))
+    }
+
+    /// A type no encoder supplied writes fails the file, as a camera RAW does.
+    @Test(.tags(.conversion)) func keepingAnUnwritableInputTypeFails() async throws {
+        let input = bin.appending(component: "simple.webp", directoryHint: .notDirectory)
+        try FileManager.default.copyItem(at: TestBundleResources.shared.webp_simple, to: input)
+
+        await #expect(throws: ImageConversionError.unwritableType(UTType.webP.identifier)) {
+            try await self.convert(
+                input, to: self.output("out", .webP), ImageConversionOptions(format: UTType.jpeg.identifier, keepsInputType: true)
+            )
+        }
+    }
+
     // MARK: - Conflicts
 
     @Test func theErrorSchemeLeavesAnExistingOutputAlone() async throws {

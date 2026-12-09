@@ -1,6 +1,7 @@
 // Copyright Ryan Francesconi. All Rights Reserved. Revision History at https://github.com/ryanfrancesconi/spfk-image
 
 import Foundation
+import ImageIO
 import SPFKBase
 import SPFKFileSystem
 import UniformTypeIdentifiers
@@ -34,8 +35,10 @@ public struct ImageFormatConverter: Sendable {
             throw ImageConversionError.outputReplacesInput(protected)
         }
 
-        guard let type = UTType(source.options.format), formats.canWrite(type) else {
-            throw ImageConversionError.unwritableType(source.options.format)
+        let identifier = source.options.keepsInputType ? try contentType(of: source.input) : source.options.format
+
+        guard let type = UTType(identifier), formats.canWrite(type) else {
+            throw ImageConversionError.unwritableType(identifier)
         }
 
         var converted = source
@@ -88,5 +91,16 @@ public struct ImageFormatConverter: Sendable {
         }
 
         return converted
+    }
+
+    /// `url`'s type read from its bytes, so a HEIC named `.heif` reads as HEIC, which ImageIO writes.
+    private func contentType(of url: URL) throws -> String {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+
+        guard let imageSource = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(imageSource)
+        else { throw ImageConversionError.unreadable(url) }
+
+        return ImageFileWriting.fileType(for: type as String)
     }
 }

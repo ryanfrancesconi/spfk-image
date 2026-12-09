@@ -54,6 +54,12 @@ public struct ImageConversionFormats: Sendable {
         encoder(for: type) != nil || ImageFormatConverter.carriesResolution(type)
     }
 
+    /// Whether a file already of `type` takes ``ImageConversionOptions/resolution`` in a lossless copy under
+    /// `metadata`, which encodes nothing, so a file kept in its own type is copied at any quality.
+    public func copiesResolution(_ type: UTType, metadata: ImageMetadataCopyScheme) -> Bool {
+        encoder(for: type) == nil && ImageFormatConverter.copiesLosslessly(type, metadata: metadata, hasOverlay: false, setsResolution: true)
+    }
+
     func encoder(for type: UTType) -> (any ImageFileEncoder)? {
         encoders.first { $0.type.identifier == type.identifier }
     }

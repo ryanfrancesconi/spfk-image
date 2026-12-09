@@ -26,7 +26,8 @@ extension ImageFormatConverter {
 
     /// - Parameter sourceType: the input's type; nil never copies.
     /// - Parameter quality: a lossy type is copied only at full quality, where a re-encode can only lose.
-    /// - Parameter setsResolution: a copy keeps the input's own resolution, so a resolution to write never copies.
+    /// - Parameter setsResolution: copies only into ``resolutionCopyTypeIdentifiers``, which rewrite it losslessly.
+    /// - Parameter keepsInputType: writing a resolution into a file in its own format copies it at any quality.
     static func route(
         to type: UTType,
         orientation: Int,
@@ -36,6 +37,7 @@ extension ImageFormatConverter {
         adjusts: Bool,
         convertsColor: Bool = false,
         setsResolution: Bool = false,
+        keepsInputType: Bool = false,
         metadata: ImageMetadataCopyScheme,
         sourceType: String? = nil,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
@@ -51,8 +53,9 @@ extension ImageFormatConverter {
             return .render
         }
 
-        if sourceType == type.identifier, !resizes, !setsResolution, copiesLosslessly(type, metadata: metadata, hasOverlay: hasOverlay),
-           !usesQuality(type) || quality >= 1
+        if sourceType == type.identifier, !resizes,
+           copiesLosslessly(type, metadata: metadata, hasOverlay: hasOverlay, setsResolution: setsResolution),
+           !usesQuality(type) || quality >= 1 || (setsResolution && keepsInputType)
         {
             return .copy
         }
@@ -170,6 +173,7 @@ extension ImageFormatConverter {
                 adjusts: adjusts,
                 convertsColor: !adjusts && convertsColor(into: target, imageSource, index: index, properties: properties),
                 setsResolution: source.options.resolution != nil,
+                keepsInputType: source.options.keepsInputType,
                 metadata: source.options.metadata,
                 sourceType: copies ? CGImageSourceGetType(imageSource) as String? : nil,
                 quality: source.options.quality,

@@ -33,6 +33,9 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
     /// Ignored for a type ``ImageConversionFormats/carriesColorProfile(_:)`` rejects.
     public var colorProfile: ImageColorProfile
 
+    /// Writes each file in its own type, read from its content, in place of ``format``.
+    public var keepsInputType: Bool
+
     public init(
         format: String = UTType.jpeg.identifier,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
@@ -40,7 +43,8 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         resolution: Double? = nil,
         conflictScheme: FileConflictScheme = .overwrite,
         metadata: ImageMetadataCopyScheme = .copyAll,
-        colorProfile: ImageColorProfile = .keep
+        colorProfile: ImageColorProfile = .keep,
+        keepsInputType: Bool = false
     ) {
         self.format = format
         self.quality = Self.sanitized(quality: quality)
@@ -49,6 +53,7 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         self.conflictScheme = conflictScheme
         self.metadata = metadata
         self.colorProfile = colorProfile
+        self.keepsInputType = keepsInputType
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -59,6 +64,7 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         case conflictScheme
         case metadata
         case colorProfile
+        case keepsInputType
     }
 
     /// Read only: options saved before ``sizeLimit`` held a long edge.
@@ -80,7 +86,8 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
             resolution: container.decodeIfPresent(Double.self, forKey: .resolution),
             conflictScheme: container.decodeIfPresent(FileConflictScheme.self, forKey: .conflictScheme) ?? defaults.conflictScheme,
             metadata: container.decodeIfPresent(ImageMetadataCopyScheme.self, forKey: .metadata) ?? defaults.metadata,
-            colorProfile: container.decodeIfPresent(ImageColorProfile.self, forKey: .colorProfile) ?? defaults.colorProfile
+            colorProfile: container.decodeIfPresent(ImageColorProfile.self, forKey: .colorProfile) ?? defaults.colorProfile,
+            keepsInputType: container.decodeIfPresent(Bool.self, forKey: .keepsInputType) ?? defaults.keepsInputType
         )
     }
 
