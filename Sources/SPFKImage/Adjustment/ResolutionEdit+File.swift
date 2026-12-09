@@ -5,6 +5,10 @@ import ImageIO
 import SPFKBase
 import UniformTypeIdentifiers
 
+#if os(macOS)
+    import SPFKMetadataImage
+#endif
+
 /// A file's stated resolution, changed without touching its pixels.
 public enum ResolutionEdit {
     /// The types ``rewriteFile(source:destination:resolution:)`` can write. A PNG keeps its own `pHYs` through
@@ -47,6 +51,15 @@ public enum ResolutionEdit {
             throw ImageAdjustmentRenderError.unwritableType(type as String)
         }
 
+        let geometry = (properties[kCGImagePropertyOrientation as String] as? Int ?? 1, width, height)
+
+        #if os(macOS)
+            if type as String == UTType.jpeg.identifier {
+                try JPEGFileEdit.settingResolution(resolution, in: data).write(to: destination, options: .withoutOverwriting)
+                return geometry
+            }
+        #endif
+
         let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil).flatMap { CGImageMetadataCreateMutableCopy($0) }
             ?? CGImageMetadataCreateMutable()
 
@@ -54,7 +67,7 @@ public enum ResolutionEdit {
             throw ImageAdjustmentRenderError.encodeFailed
         }
 
-        return (properties[kCGImagePropertyOrientation as String] as? Int ?? 1, width, height)
+        return geometry
     }
 
     /// `source` copied losslessly into `url` with `metadata` as its whole metadata, stating `resolution`. False when

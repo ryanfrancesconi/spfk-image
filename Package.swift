@@ -15,6 +15,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/ryanfrancesconi/spfk-base", from: "1.10.0"),
         .package(url: "https://github.com/ryanfrancesconi/spfk-filesystem", from: "1.16.0"),
+        .package(url: "https://github.com/ryanfrancesconi/spfk-metadata-image", from: "2.0.0"),
         .package(url: "https://github.com/ryanfrancesconi/spfk-testing", from: "1.10.0"),
     ],
     targets: [
@@ -23,6 +24,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SPFKBase", package: "spfk-base"),
                 .product(name: "SPFKFileSystem", package: "spfk-filesystem"),
+                .product(name: "SPFKMetadataImage", package: "spfk-metadata-image", condition: .when(platforms: [.macOS])),
             ]
         ),
         .testTarget(
@@ -30,6 +32,7 @@ let package = Package(
             dependencies: [
                 .targetItem(name: "SPFKImage", condition: nil),
                 .product(name: "SPFKFileSystem", package: "spfk-filesystem"),
+                .product(name: "SPFKMetadataImage", package: "spfk-metadata-image", condition: .when(platforms: [.macOS])),
                 .product(name: "SPFKTesting", package: "spfk-testing"),
             ]
         ),

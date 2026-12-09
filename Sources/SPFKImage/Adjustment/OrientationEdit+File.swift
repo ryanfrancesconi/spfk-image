@@ -5,6 +5,10 @@ import ImageIO
 import SPFKBase
 import UniformTypeIdentifiers
 
+#if os(macOS)
+    import SPFKMetadataImage
+#endif
+
 extension OrientationEdit {
     /// The types ``rewriteFile(source:destination:)`` can write. ImageIO refuses GIF and AVIF, and has
     /// no destination for WebP, JPEG XL or DNG.
@@ -62,11 +66,19 @@ extension OrientationEdit {
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int
         else { throw ImageAdjustmentRenderError.unreadable }
 
+        let orientation = applied(toFileOrientation: properties[kCGImagePropertyOrientation as String] as? Int ?? 1)
+
+        #if os(macOS)
+            if type as String == UTType.jpeg.identifier {
+                try JPEGFileEdit.settingOrientation(orientation, in: data).write(to: destination, options: .withoutOverwriting)
+                return (orientation, width, height)
+            }
+        #endif
+
         guard let output = CGImageDestinationCreateWithURL(destination as CFURL, type, 1, nil) else {
             throw ImageAdjustmentRenderError.unwritableType(type as String)
         }
 
-        let orientation = applied(toFileOrientation: properties[kCGImagePropertyOrientation as String] as? Int ?? 1)
         let options: [CFString: Any] = [kCGImageDestinationOrientation: orientation]
 
         guard CGImageDestinationCopyImageSource(output, source, options as CFDictionary, nil) else {

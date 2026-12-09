@@ -219,6 +219,7 @@ extension ImageFormatConverter {
             try render()
         }
 
+        try Self.repairPhotoshopResources(at: url, type: type)
         try Self.verify(url, displays: limited ?? displayed, tolerance: limited == nil ? 0 : 1)
     }
 

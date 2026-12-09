@@ -4,6 +4,10 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+#if os(macOS)
+    import SPFKMetadataImage
+#endif
+
 extension ImageFormatConverter {
     /// Types a file is copied into, unchanged, when it is already of that type and nothing about it changes.
     static let losslessCopyTypeIdentifiers: Set<String> = [
@@ -40,6 +44,20 @@ extension ImageFormatConverter {
         let overlay = try overlayMetadata()
 
         if let resolution = source.options.resolution {
+            #if os(macOS)
+                // The byte edit keeps every Photoshop resource but neither removes a location nor writes XMP.
+                if type.identifier == UTType.jpeg.identifier, source.options.metadata == .copyAll, overlay == nil {
+                    let data = try Data(contentsOf: source.input, options: .mappedIfSafe)
+                    try JPEGFileEdit.settingResolution(resolution, in: data).write(to: url, options: .withoutOverwriting)
+
+                    guard let written = CGImageSourceCreateWithURL(url as CFURL, nil), ResolutionEdit.states(resolution, at: 0, of: written) else {
+                        throw ImageConversionError.encodeFailed(type.identifier)
+                    }
+
+                    return
+                }
+            #endif
+
             let metadata = Self.copiedMetadata(imageSource, index: index, overlay: overlay) ?? CGImageMetadataCreateMutable()
 
             guard ResolutionEdit.write(
@@ -49,6 +67,13 @@ extension ImageFormatConverter {
                 let written = CGImageSourceCreateWithURL(url as CFURL, nil),
                 ResolutionEdit.states(resolution, at: 0, of: written)
             else { throw ImageConversionError.encodeFailed(type.identifier) }
+
+            #if os(macOS)
+                // ImageIO leaves Photoshop's resolution record as it was.
+                if type.identifier == UTType.jpeg.identifier {
+                    try JPEGFileEdit.settingResolution(resolution, in: Data(contentsOf: url)).write(to: url, options: .atomic)
+                }
+            #endif
 
             return
         }
