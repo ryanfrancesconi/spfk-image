@@ -31,7 +31,7 @@ final class ImageAdjustmentFileResizeTests {
     // MARK: - Fixtures
 
     /// A `width × height` sRGB gradient whose EXIF states its pixel size.
-    private func source(_ type: UTType, width: Int, height: Int, orientation: Int = 1) throws -> URL {
+    private func source(_ type: UTType, width: Int, height: Int, orientation: Int = 1, resolution: Double? = nil) throws -> URL {
         let url = directory.appendingPathComponent("source-\(UUID().uuidString)").appendingPathExtension(for: type)
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(
@@ -50,7 +50,9 @@ final class ImageAdjustmentFileResizeTests {
         ImageFormatConverter.setPixelDimensions(metadata, width: width, height: height)
 
         let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
-        CGImageDestinationAddImageAndMetadata(destination, image, metadata, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        var options: [CFString: Any] = [kCGImagePropertyOrientation: orientation]
+        if let resolution { options.merge([kCGImagePropertyDPIWidth: resolution, kCGImagePropertyDPIHeight: resolution]) { $1 } }
+        CGImageDestinationAddImageAndMetadata(destination, image, metadata, options as CFDictionary)
         #expect(CGImageDestinationFinalize(destination))
 
         return url
@@ -170,5 +172,22 @@ final class ImageAdjustmentFileResizeTests {
         let after = ResolutionFixtures.resolution(of: resized)
         #expect(after.width == before.width)
         #expect(after.height == before.height)
+    }
+
+    /// A render given no resolution carries the one the source states, resized or cropped.
+    @Test(arguments: [UTType.jpeg, .tiff, .png], [true, false])
+    func noResolutionKeepsAStatedResolution(type: UTType, resizes: Bool) async throws {
+        let source = try source(type, width: 400, height: 300, resolution: 240)
+        let rendered = output(type)
+        try #require(ResolutionFixtures.resolution(of: source).width == 240)
+
+        try await renderer.renderFile(
+            adjustments, crop: resizes ? CropEdit() : CropEdit(width: 0.5), sizeLimit: resizes ? .longEdge(pixels: 100) : nil,
+            source: source, destination: rendered
+        )
+
+        let after = ResolutionFixtures.resolution(of: rendered)
+        #expect(after.width == 240)
+        #expect(after.height == 240)
     }
 }

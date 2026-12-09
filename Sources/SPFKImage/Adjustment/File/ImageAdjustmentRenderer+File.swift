@@ -94,6 +94,15 @@ extension ImageAdjustmentRenderer {
         let height: Int
     }
 
+    /// The source's pixels per inch when its width and height state the same one.
+    static func statedResolution(_ properties: [String: Any]) -> Double? {
+        guard let width = (properties[kCGImagePropertyDPIWidth as String] as? NSNumber)?.doubleValue,
+              width == (properties[kCGImagePropertyDPIHeight as String] as? NSNumber)?.doubleValue
+        else { return nil }
+
+        return width
+    }
+
     private func write(
         _ adjustments: ImageAdjustmentDescription,
         orientation: OrientationEdit,
@@ -119,6 +128,9 @@ extension ImageAdjustmentRenderer {
         guard ImageFileWriting.isRGBOrGray(colorModel: properties[kCGImagePropertyColorModel as String] as? String),
               properties[kCGImagePropertyIsIndexed as String] as? Bool != true
         else { throw ImageAdjustmentRenderError.unsupportedColorModel }
+
+        // A TIFF's resolution is not in its metadata, so a re-encode carries it only when it is set.
+        let resolution = resolution ?? Self.statedResolution(properties)
 
         let tag = properties[kCGImagePropertyOrientation as String] as? Int ?? 1
         let geometry = Geometry(orientation: orientation.applied(toFileOrientation: tag), width: width, height: height)
