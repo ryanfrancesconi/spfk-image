@@ -107,8 +107,7 @@ final class ImageFormatConverterResolutionTests: BinTestCase {
             // The rewrap drops it; only a copy keeps it.
             return limit == nil && (stripped || source == .tiff) ? kept : nil
         case UTType.heic.identifier:
-            if case .shortEdge = limit, stripped { return nil }
-            return kept
+            return stripped && limit != nil ? nil : kept
         case UTType.jpeg.identifier:
             guard stripped else { return kept }
             return limit != nil ? nil : source == .heic ? 72 : kept

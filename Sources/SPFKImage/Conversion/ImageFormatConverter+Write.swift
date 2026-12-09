@@ -33,7 +33,6 @@ extension ImageFormatConverter {
         orientation: Int,
         colorModel: String?,
         resizes: Bool,
-        resizeTranscodes: Bool,
         adjusts: Bool,
         convertsColor: Bool = false,
         setsResolution: Bool = false,
@@ -70,9 +69,9 @@ extension ImageFormatConverter {
             return .render
         }
 
-        // A resize into JPEG strips EXIF and enlarges a smaller source; into PNG or TIFF it adds alpha. Into
-        // HEIC it can miss a short side by a pixel.
-        if resizes, type.identifier != UTType.heic.identifier || !resizeTranscodes {
+        // ImageIO's own resize strips EXIF from JPEG, adds alpha to PNG and TIFF, can miss a HEIC's short side by
+        // a pixel, and is slower than the render into HEIC.
+        if resizes {
             return .render
         }
 
@@ -169,7 +168,6 @@ extension ImageFormatConverter {
                 orientation: orientation,
                 colorModel: properties[kCGImagePropertyColorModel as String] as? String,
                 resizes: limited != nil,
-                resizeTranscodes: source.options.sizeLimit?.transcodesExactly ?? true,
                 adjusts: adjusts,
                 convertsColor: !adjusts && convertsColor(into: target, imageSource, index: index, properties: properties),
                 setsResolution: source.options.resolution != nil,
@@ -204,11 +202,7 @@ extension ImageFormatConverter {
 
         case .transcode:
             do {
-                // Only a limit the image exceeds: JPEG enlarges a smaller image to meet it.
-                try transcode(
-                    imageSource, index: index, properties: properties, to: url, type: type,
-                    maxPixelSize: limited.map { max($0.width, $0.height) }
-                )
+                try transcode(imageSource, index: index, properties: properties, to: url, type: type)
             } catch ImageConversionError.encodeFailed {
                 // ImageIO cannot transcode some pairs, HEIC into a HEIF sequence among them.
                 try render()

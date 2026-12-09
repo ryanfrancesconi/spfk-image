@@ -143,7 +143,7 @@ final class ImageFormatConverterAdjustmentTests: BinTestCase {
 
         #expect(source.rendersEdits)
         #expect(ImageFormatConverter.route(
-            to: .heic, orientation: 1, colorModel: nil, resizes: false, resizeTranscodes: true, adjusts: source.rendersEdits, metadata: .copyAll
+            to: .heic, orientation: 1, colorModel: nil, resizes: false, adjusts: source.rendersEdits, metadata: .copyAll
         ) == .render)
     }
 

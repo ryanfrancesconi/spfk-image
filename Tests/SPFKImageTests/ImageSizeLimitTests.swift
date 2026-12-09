@@ -95,11 +95,4 @@ struct ImageSizeLimitTests {
         #expect(decoded.sizeLimit == limit)
         #expect(String(decoding: data, as: UTF8.self).contains("maxPixelSize") == false)
     }
-
-    @Test func onlyTheLongEdgeAndPercentTranscodeExactly() {
-        #expect(ImageSizeLimit.longEdge(pixels: 1).transcodesExactly)
-        #expect(ImageSizeLimit.percent(50).transcodesExactly)
-        #expect(!ImageSizeLimit.shortEdge(pixels: 1).transcodesExactly)
-        #expect(!ImageSizeLimit.fit(width: 1, height: nil).transcodesExactly)
-    }
 }

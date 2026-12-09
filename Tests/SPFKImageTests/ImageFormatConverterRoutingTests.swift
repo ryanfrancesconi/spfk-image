@@ -18,7 +18,6 @@ struct ImageFormatConverterRoutingTests {
         orientation: Int = 1,
         colorModel: String? = nil,
         resizes: Bool = false,
-        resizeTranscodes: Bool = true,
         adjusts: Bool = false,
         convertsColor: Bool = false,
         setsResolution: Bool = false,
@@ -33,7 +32,6 @@ struct ImageFormatConverterRoutingTests {
             orientation: orientation,
             colorModel: colorModel ?? rgb,
             resizes: resizes,
-            resizeTranscodes: resizeTranscodes,
             adjusts: adjusts,
             convertsColor: convertsColor,
             setsResolution: setsResolution,
@@ -192,19 +190,10 @@ struct ImageFormatConverterRoutingTests {
         }
     }
 
-    @Test func aResizeIntoHEICTranscodes() throws {
-        #expect(try route(UTType.heic.identifier, resizes: true) == .transcode)
-    }
-
-    /// ImageIO's resize takes only a long edge and can miss the short side by a pixel.
-    @Test(.tags(.conversion), arguments: [ImageSizeLimit.shortEdge(pixels: 1080), .fit(width: 1920, height: 1080), .fit(width: nil, height: 1080)])
-    func aResizeIntoHEICBoundByAnExactSideRenders(limit: ImageSizeLimit) throws {
-        #expect(try route(UTType.heic.identifier, resizes: true, resizeTranscodes: limit.transcodesExactly) == .render)
-    }
-
-    @Test(.tags(.conversion), arguments: [ImageSizeLimit.longEdge(pixels: 2048), .percent(50)])
-    func aResizeIntoHEICByLongEdgeOrPercentTranscodes(limit: ImageSizeLimit) throws {
-        #expect(try route(UTType.heic.identifier, resizes: true, resizeTranscodes: limit.transcodesExactly) == .transcode)
+    /// ImageIO's own resize can miss a HEIC's short side by a pixel, and is slower than the render.
+    @Test(arguments: ImageMetadataCopyScheme.allCases)
+    func aResizeIntoHEICRenders(metadata: ImageMetadataCopyScheme) throws {
+        #expect(try route(UTType.heic.identifier, resizes: true, metadata: metadata) == .render)
     }
 
     /// AVIF drops the orientation tag and refuses the metadata rewrite, so no scheme transcodes it.

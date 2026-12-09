@@ -12,8 +12,7 @@ extension ImageFormatConverter {
         index: Int,
         properties: [String: Any],
         to url: URL,
-        type: UTType,
-        maxPixelSize: Int?
+        type: UTType
     ) throws {
         let scheme = source.options.metadata
         let overlay = try overlayMetadata()
@@ -36,10 +35,6 @@ extension ImageFormatConverter {
             kCGImageDestinationLossyCompressionQuality: source.options.quality,
         ]
         options.merge(Self.resolutionProperties(source.options.resolution)) { $1 }
-
-        if let maxPixelSize {
-            options[kCGImageDestinationImageMaxPixelSize] = maxPixelSize
-        }
 
         switch scheme {
         case .copyAll:

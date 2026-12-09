@@ -51,15 +51,6 @@ public enum ImageSizeLimit: Codable, Hashable, Sendable {
         return size
     }
 
-    /// Whether ImageIO's own resize, given the target's long edge, writes the size this limit names.
-    /// It can miss a short side by a pixel.
-    var transcodesExactly: Bool {
-        switch self {
-        case .longEdge, .percent: true
-        case .shortEdge, .fit: false
-        }
-    }
-
     /// `limit`, or `nil` when it names no size: a non-positive side, a box with no side, or a percent
     /// outside 0 to 100 exclusive.
     public static func sanitized(_ limit: ImageSizeLimit?) -> ImageSizeLimit? {
