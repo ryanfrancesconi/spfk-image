@@ -9,14 +9,22 @@ import UniformTypeIdentifiers
 
 extension ImageFormatConverter {
     /// Decodes upright, applies the source's crop, adjustments and orientation at full size and scales to `size`,
-    /// in the source's color space when it is RGB or gray and sRGB otherwise. With `develops`, the RAW is
-    /// developed through ``RAWDevelop`` before the crop.
+    /// in the space ``outputColorSpace(source:isRGBOrGray:target:keepsGray:)`` picks. With `develops`, the RAW is
+    /// developed through ``RAWDevelop`` before the crop. Returns the source's decoded space beside the image.
     ///
     /// - Parameter preview: stored pixels that stand in for the image, which is then never developed.
     /// - Parameter develops: ``developsRAW(_:preview:)``.
+    /// - Parameter target: the space to write, nil for the source's own.
     func renderedImage(
-        _ imageSource: CGImageSource, index: Int, properties: [String: Any], preview: CGImage?, develops: Bool, size: PixelSize?
-    ) throws -> CGImage {
+        _ imageSource: CGImageSource,
+        index: Int,
+        properties: [String: Any],
+        preview: CGImage?,
+        develops: Bool,
+        size: PixelSize?,
+        target: CGColorSpace?,
+        keepsGray: Bool
+    ) throws -> (image: CGImage, sourceSpace: CGColorSpace?) {
         let upright = if let preview {
             source.inputOrientation(properties).apply(to: CIImage(cgImage: preview))
         } else if let fileOrientation = source.fileOrientation {
@@ -60,10 +68,13 @@ extension ImageFormatConverter {
         let decoded = source.orientation.apply(to: adjusted)
 
         // Core Image reports a CMYK source as RGB, so ImageIO's color model decides whose space is kept.
-        let keepsSourceSpace = ImageFileWriting.isRGBOrGray(colorModel: properties[kCGImagePropertyColorModel as String] as? String)
-
-        guard let colorSpace = (keepsSourceSpace ? upright.colorSpace : nil) ?? CGColorSpace(name: CGColorSpace.sRGB),
-              let format = ImageFileWriting.fileFormat(
+        guard let colorSpace = Self.outputColorSpace(
+            source: upright.colorSpace,
+            isRGBOrGray: ImageFileWriting.isRGBOrGray(colorModel: properties[kCGImagePropertyColorModel as String] as? String),
+            target: target,
+            keepsGray: keepsGray
+        ),
+            let format = ImageFileWriting.fileFormat(
                   model: colorSpace.model,
                   sixteenBit: (properties[kCGImagePropertyDepth as String] as? Int ?? 8) > 8,
                   alpha: properties[kCGImagePropertyHasAlpha as String] as? Bool ?? false
@@ -89,11 +100,11 @@ extension ImageFormatConverter {
             throw ImageConversionError.renderFailed
         }
 
-        return cgImage
+        return (cgImage, upright.colorSpace)
     }
 
-    /// Writes ``renderedImage(_:index:properties:preview:develops:size:)`` with orientation 1, the scheme's metadata and each gain map
-    /// turned to match.
+    /// Writes ``renderedImage(_:index:properties:preview:develops:size:target:keepsGray:)`` with orientation 1, the scheme's
+    /// metadata stating the space written, and each gain map turned to match.
     func render(
         _ imageSource: CGImageSource,
         index: Int,
@@ -102,9 +113,12 @@ extension ImageFormatConverter {
         develops: Bool,
         to url: URL,
         type: UTType,
-        size: PixelSize?
+        size: PixelSize?,
+        target: CGColorSpace?
     ) throws {
-        let cgImage = try renderedImage(imageSource, index: index, properties: properties, preview: preview, develops: develops, size: size)
+        let (cgImage, sourceSpace) = try renderedImage(
+            imageSource, index: index, properties: properties, preview: preview, develops: develops, size: size, target: target, keepsGray: true
+        )
 
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
             throw ImageConversionError.unwritableType(type.identifier)
@@ -121,22 +135,26 @@ extension ImageFormatConverter {
         } else if source.options.metadata == .stripAll {
             // Properties rather than metadata, which cannot name Apple's headroom keys alone.
             options.merge(Self.headroomProperties(properties)) { $1 }
+
+            if let value = Self.exifColorSpace(for: cgImage.colorSpace) {
+                options[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifColorSpace: value]
+            }
+
             CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
         } else {
-            let metadata = try Self.copiedMetadata(imageSource, index: index, overlay: overlayMetadata())
+            let metadata = try Self.copiedMetadata(imageSource, index: index, overlay: overlayMetadata()) ?? CGImageMetadataCreateMutable()
 
-            if let metadata {
-                CGImageMetadataSetValueMatchingImageProperty(
-                    metadata, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, 1 as CFNumber
-                )
-                fitMetadata(metadata, properties: properties, written: PixelSize(width: cgImage.width, height: cgImage.height))
-            }
+            CGImageMetadataSetValueMatchingImageProperty(
+                metadata, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, 1 as CFNumber
+            )
+            fitMetadata(metadata, properties: properties, written: PixelSize(width: cgImage.width, height: cgImage.height))
+            Self.setColorSpace(metadata, written: cgImage.colorSpace, source: sourceSpace)
 
             if source.options.metadata == .copyAllExceptLocation {
                 options[kCGImageMetadataShouldExcludeGPS] = true
 
                 // The exclusion leaves a GPS field in the `exifEX` namespace.
-                if let metadata { Self.removeLocation(from: metadata) }
+                Self.removeLocation(from: metadata)
             }
 
             CGImageDestinationAddImageAndMetadata(destination, cgImage, metadata, options as CFDictionary)

@@ -43,6 +43,12 @@ public struct ImageConversionFormats: Sendable {
         encoder(for: type) != nil || ImageFormatConverter.carriesMetadata(type)
     }
 
+    /// Whether a converted file of `type` keeps the color profile it is written in, so that
+    /// ``ImageConversionOptions/colorProfile`` applies to it.
+    public func carriesColorProfile(_ type: UTType) -> Bool {
+        encoder(for: type) != nil || ImageFormatConverter.carriesColorProfile(type)
+    }
+
     func encoder(for type: UTType) -> (any ImageFileEncoder)? {
         encoders.first { $0.type.identifier == type.identifier }
     }

@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 
 extension ImageFormatConverter {
     enum Route: Equatable {
+        /// The file itself, or a lossless rewrite of its metadata: nothing about the image changes.
+        case copy
         /// `CGImageDestinationAddImageFromSource`: ImageIO re-encodes and carries the metadata itself.
         case transcode
         /// ImageIO's own decode, unrotated, written with the source's metadata and orientation tag.
@@ -22,22 +24,34 @@ extension ImageFormatConverter {
 
     static let context = CIContext()
 
+    /// - Parameter sourceType: the input's type; nil never copies.
+    /// - Parameter quality: a lossy type is copied only at full quality, where a re-encode can only lose.
     static func route(
         to type: UTType,
         orientation: Int,
         colorModel: String?,
         resizes: Bool,
         adjusts: Bool,
-        metadata: ImageMetadataCopyScheme
+        convertsColor: Bool = false,
+        metadata: ImageMetadataCopyScheme,
+        sourceType: String? = nil,
+        quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
+        hasOverlay: Bool = false
     ) -> Route {
-        // Only a decode can take the adjustments.
-        if adjusts {
+        // Only a decode can take the adjustments, or change the color space.
+        if adjusts || convertsColor {
             return .render
         }
 
         // A transcode into JPEG or TIFF keeps CMYK as CMYK.
         if !ImageFileWriting.isRGBOrGray(colorModel: colorModel) {
             return .render
+        }
+
+        if sourceType == type.identifier, !resizes, copiesLosslessly(type, metadata: metadata, hasOverlay: hasOverlay),
+           !usesQuality(type) || quality >= 1
+        {
+            return .copy
         }
 
         // AVIF drops the orientation tag, and refuses the metadata rewrite a transcode needs.
@@ -116,6 +130,8 @@ extension ImageFormatConverter {
         let displayed = source.displayedSize(width: width, height: height, fileOrientation: fileOrientation)
         let limited = Self.limitedSize(displayed, maxPixelSize: source.options.maxPixelSize)
 
+        let target = formats.carriesColorProfile(type) ? source.options.colorProfile.colorSpace : nil
+
         if let encoder = formats.encoder(for: type) {
             let written = limited ?? displayed
 
@@ -124,22 +140,51 @@ extension ImageFormatConverter {
             }
 
             try encode(
-                imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, encoder: encoder, size: limited
+                imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, encoder: encoder,
+                size: limited, target: target
             )
             try Self.verify(url, displays: written, tolerance: limited == nil ? 0 : 1)
             return
         }
 
-        let route = Self.route(
-            to: type,
-            orientation: orientation,
-            colorModel: properties[kCGImagePropertyColorModel as String] as? String,
-            resizes: limited != nil,
-            adjusts: source.rendersEdits || preview != nil || develops,
-            metadata: source.options.metadata
-        )
+        let adjusts = source.rendersEdits || preview != nil || develops
 
-        switch route {
+        func route(copies: Bool) -> Route {
+            Self.route(
+                to: type,
+                orientation: orientation,
+                colorModel: properties[kCGImagePropertyColorModel as String] as? String,
+                resizes: limited != nil,
+                adjusts: adjusts,
+                convertsColor: !adjusts && convertsColor(into: target, imageSource, index: index, properties: properties),
+                metadata: source.options.metadata,
+                sourceType: copies ? CGImageSourceGetType(imageSource) as String? : nil,
+                quality: source.options.quality,
+                hasOverlay: source.overlayXMP != nil
+            )
+        }
+
+        func render() throws {
+            try self.render(
+                imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, type: type,
+                size: limited, target: target
+            )
+        }
+
+        var chosen = route(copies: true)
+
+        if chosen == .copy {
+            do {
+                try copy(imageSource, index: index, to: url, type: type)
+            } catch ImageConversionError.encodeFailed {
+                chosen = route(copies: false)
+            }
+        }
+
+        switch chosen {
+        case .copy:
+            break
+
         case .transcode:
             do {
                 // Only a limit the image exceeds: JPEG enlarges a smaller image to meet it.
@@ -149,18 +194,18 @@ extension ImageFormatConverter {
                 )
             } catch ImageConversionError.encodeFailed {
                 // ImageIO cannot transcode some pairs, HEIC into a HEIF sequence among them.
-                try render(imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, type: type, size: limited)
+                try render()
             }
 
         case .rewrap:
             do {
                 try rewrap(imageSource, index: index, properties: properties, to: url, type: type)
             } catch ImageConversionError.encodeFailed {
-                try render(imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, type: type, size: limited)
+                try render()
             }
 
         case .render:
-            try render(imageSource, index: index, properties: properties, preview: preview, develops: develops, to: url, type: type, size: limited)
+            try render()
         }
 
         try Self.verify(url, displays: limited ?? displayed, tolerance: limited == nil ? 0 : 1)

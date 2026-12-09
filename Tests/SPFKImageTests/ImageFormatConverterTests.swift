@@ -168,6 +168,24 @@ final class ImageFormatConverterTests: BinTestCase {
         #expect(format.info(converted.output) != nil)
     }
 
+    /// A change of space renders the base, and each map is carried over it unchanged.
+    @Test(.tags(.conversion), arguments: AdjustmentFileFixtures.GainMapFormat.allCases)
+    func aGainMapIsCarriedIntoAConvertedHEIC(format: AdjustmentFileFixtures.GainMapFormat) async throws {
+        guard #available(macOS 15, iOS 18, *) else { return }
+
+        let input = try await AdjustmentFileFixtures.gainMapped(.heic, format: format, in: bin)
+        try #require(format.info(input) != nil)
+
+        let options = ImageConversionOptions(format: UTType.heic.identifier, colorProfile: .srgb)
+        let converted = try await convert(input, to: output("converted-\(format)", .heic), options)
+        let properties = try #require(
+            CGImageSourceCreateWithURL(converted.output as CFURL, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [String: Any]
+        )
+
+        #expect(properties[kCGImagePropertyProfileName as String] as? String == "sRGB IEC61966-2.1")
+        #expect(format.info(converted.output) != nil)
+    }
+
     /// A resize into HEIC stays on the transcode, which carries the map at its own size for the reader to scale.
     @Test(.tags(.conversion), arguments: AdjustmentFileFixtures.GainMapFormat.allCases)
     func aGainMapIsCarriedIntoAResizedHEIC(format: AdjustmentFileFixtures.GainMapFormat) async throws {

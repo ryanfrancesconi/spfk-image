@@ -23,18 +23,23 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
 
     public var metadata: ImageMetadataCopyScheme
 
+    /// Ignored for a type ``ImageConversionFormats/carriesColorProfile(_:)`` rejects.
+    public var colorProfile: ImageColorProfile
+
     public init(
         format: String = UTType.jpeg.identifier,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
         maxPixelSize: Int? = nil,
         conflictScheme: FileConflictScheme = .overwrite,
-        metadata: ImageMetadataCopyScheme = .copyAll
+        metadata: ImageMetadataCopyScheme = .copyAll,
+        colorProfile: ImageColorProfile = .keep
     ) {
         self.format = format
         self.quality = Self.sanitized(quality: quality)
         self.maxPixelSize = Self.sanitized(maxPixelSize: maxPixelSize)
         self.conflictScheme = conflictScheme
         self.metadata = metadata
+        self.colorProfile = colorProfile
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -43,6 +48,7 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         case maxPixelSize
         case conflictScheme
         case metadata
+        case colorProfile
     }
 
     public init(from decoder: any Decoder) throws {
@@ -54,7 +60,8 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
             quality: container.decodeIfPresent(Double.self, forKey: .quality) ?? defaults.quality,
             maxPixelSize: container.decodeIfPresent(Int.self, forKey: .maxPixelSize),
             conflictScheme: container.decodeIfPresent(FileConflictScheme.self, forKey: .conflictScheme) ?? defaults.conflictScheme,
-            metadata: container.decodeIfPresent(ImageMetadataCopyScheme.self, forKey: .metadata) ?? defaults.metadata
+            metadata: container.decodeIfPresent(ImageMetadataCopyScheme.self, forKey: .metadata) ?? defaults.metadata,
+            colorProfile: container.decodeIfPresent(ImageColorProfile.self, forKey: .colorProfile) ?? defaults.colorProfile
         )
     }
 

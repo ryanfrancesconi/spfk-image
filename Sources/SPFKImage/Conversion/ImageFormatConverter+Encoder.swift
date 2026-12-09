@@ -6,7 +6,8 @@ import ImageIO
 import UniformTypeIdentifiers
 
 extension ImageFormatConverter {
-    /// Renders upright at `size` and writes what `encoder` makes of it, with the scheme's metadata.
+    /// Renders upright at `size`, in `target` when given, and writes what `encoder` makes of it, with the scheme's
+    /// metadata stating the space encoded.
     func encode(
         _ imageSource: CGImageSource,
         index: Int,
@@ -15,9 +16,12 @@ extension ImageFormatConverter {
         develops: Bool,
         to url: URL,
         encoder: any ImageFileEncoder,
-        size: PixelSize?
+        size: PixelSize?,
+        target: CGColorSpace?
     ) throws {
-        let image = try renderedImage(imageSource, index: index, properties: properties, preview: preview, develops: develops, size: size)
+        let (image, sourceSpace) = try renderedImage(
+            imageSource, index: index, properties: properties, preview: preview, develops: develops, size: size, target: target, keepsGray: false
+        )
 
         let metadata = try Self.encoderMetadata(
             imageSource,
@@ -27,6 +31,7 @@ extension ImageFormatConverter {
             type: encoder.type,
             overlay: overlayMetadata()
         ) { metadata in
+            Self.setColorSpace(metadata, written: ImageFileEncoderInput.encodedColorSpace(of: image), source: sourceSpace)
             remapRegions(metadata, properties: properties, written: PixelSize(width: image.width, height: image.height))
         }
 
@@ -48,9 +53,10 @@ extension ImageFormatConverter {
         overlay: CGImageMetadata? = nil,
         fit: (CGMutableImageMetadata) -> Void = { _ in }
     ) throws -> (exif: Data?, xmp: Data?) {
-        guard scheme != .stripAll,
-              let metadata = copiedMetadata(imageSource, index: index, overlay: overlay)
-        else { return (nil, nil) }
+        guard scheme != .stripAll else { return (nil, nil) }
+
+        // A source holding no metadata still gains the written size and color space.
+        let metadata = copiedMetadata(imageSource, index: index, overlay: overlay) ?? CGImageMetadataCreateMutable()
 
         let values: [(dictionary: CFString, key: CFString, value: Int)] = [
             (kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, 1),

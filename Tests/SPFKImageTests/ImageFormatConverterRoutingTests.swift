@@ -1,7 +1,9 @@
 // Copyright Ryan Francesconi. All Rights Reserved.
 
+import CoreGraphics
 import Foundation
 import ImageIO
+import SPFKTesting
 import Testing
 import UniformTypeIdentifiers
 
@@ -17,7 +19,11 @@ struct ImageFormatConverterRoutingTests {
         colorModel: String? = nil,
         resizes: Bool = false,
         adjusts: Bool = false,
-        metadata: ImageMetadataCopyScheme = .copyAll
+        convertsColor: Bool = false,
+        metadata: ImageMetadataCopyScheme = .copyAll,
+        sourceType: String? = nil,
+        quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
+        hasOverlay: Bool = false
     ) throws -> ImageFormatConverter.Route {
         try ImageFormatConverter.route(
             to: #require(UTType(identifier)),
@@ -25,8 +31,101 @@ struct ImageFormatConverterRoutingTests {
             colorModel: colorModel ?? rgb,
             resizes: resizes,
             adjusts: adjusts,
-            metadata: metadata
+            convertsColor: convertsColor,
+            metadata: metadata,
+            sourceType: sourceType,
+            quality: quality,
+            hasOverlay: hasOverlay
         )
+    }
+
+    // MARK: - Color
+
+    /// Every route but the render writes the source's own pixels, so its own space.
+    @Test(.tags(.conversion), arguments: [UTType.jpeg.identifier, UTType.heic.identifier, UTType.png.identifier, UTType.tiff.identifier])
+    func aChangeOfSpaceRenders(identifier: String) throws {
+        for metadata in ImageMetadataCopyScheme.allCases {
+            #expect(try route(identifier, convertsColor: true, metadata: metadata) == .render)
+            #expect(try route(identifier, convertsColor: true, metadata: metadata, sourceType: identifier, quality: 1) == .render)
+        }
+    }
+
+    @Test(.tags(.conversion)) func anUntaggedSourceIsNotTakenForSRGB() throws {
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let adobe = try #require(CGColorSpace(name: CGColorSpace.adobeRGB1998))
+
+        #expect(!ImageFormatConverter.isAlreadyIn(sRGB, space: sRGB, exifColorSpace: nil, hasProfileName: true))
+        #expect(ImageFormatConverter.isAlreadyIn(sRGB, space: sRGB, exifColorSpace: 1, hasProfileName: true))
+        #expect(ImageFormatConverter.isAlreadyIn(p3, space: p3, exifColorSpace: 65535, hasProfileName: true))
+        #expect(!ImageFormatConverter.isAlreadyIn(p3, space: p3, exifColorSpace: nil, hasProfileName: false))
+        #expect(!ImageFormatConverter.isAlreadyIn(adobe, space: p3, exifColorSpace: 65535, hasProfileName: true))
+        #expect(!ImageFormatConverter.isAlreadyIn(sRGB, space: nil, exifColorSpace: 1, hasProfileName: true))
+    }
+
+    @Test(.tags(.conversion)) func grayStaysGrayOnlyWhereTheTypeKeepsIt() throws {
+        let gray = try #require(CGColorSpace(name: CGColorSpace.genericGrayGamma2_2))
+        let adobe = try #require(CGColorSpace(name: CGColorSpace.adobeRGB1998))
+
+        let kept = ImageFormatConverter.outputColorSpace(source: gray, isRGBOrGray: true, target: adobe, keepsGray: true)
+        let converted = ImageFormatConverter.outputColorSpace(source: gray, isRGBOrGray: true, target: adobe, keepsGray: false)
+
+        #expect(kept.map { CFEqual($0, gray) } == true)
+        #expect(converted.map { CFEqual($0, adobe) } == true)
+    }
+
+    /// Core Image reads CMYK as RGB, so a CMYK source's decoded space is never written.
+    @Test(.tags(.conversion)) func aCMYKSourceIsWrittenInTheTargetOrSRGB() throws {
+        let decoded = try #require(CGColorSpace(name: CGColorSpace.genericRGBLinear))
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let adobe = try #require(CGColorSpace(name: CGColorSpace.adobeRGB1998))
+
+        let kept = ImageFormatConverter.outputColorSpace(source: decoded, isRGBOrGray: false, target: nil, keepsGray: true)
+        let converted = ImageFormatConverter.outputColorSpace(source: decoded, isRGBOrGray: false, target: adobe, keepsGray: true)
+
+        #expect(kept.map { CFEqual($0, sRGB) } == true)
+        #expect(converted.map { CFEqual($0, adobe) } == true)
+    }
+
+    // MARK: - Copy
+
+    @Test(.tags(.conversion), arguments: [UTType.png.identifier, UTType.tiff.identifier])
+    func aLosslessTypeIsCopiedAtAnyQuality(identifier: String) throws {
+        #expect(try route(identifier, sourceType: identifier) == .copy)
+        #expect(try route(identifier, sourceType: identifier, quality: 0) == .copy)
+    }
+
+    @Test(.tags(.conversion), arguments: [UTType.jpeg.identifier, UTType.heic.identifier])
+    func aLossyTypeIsCopiedOnlyAtFullQuality(identifier: String) throws {
+        #expect(try route(identifier, sourceType: identifier, quality: 1) == .copy)
+        #expect(try route(identifier, sourceType: identifier, quality: 0.9) == .transcode)
+    }
+
+    @Test(.tags(.conversion)) func anythingToChangeIsNotACopy() throws {
+        let jpeg = UTType.jpeg.identifier
+
+        #expect(try route(jpeg, resizes: true, sourceType: jpeg, quality: 1) == .render)
+        #expect(try route(jpeg, adjusts: true, sourceType: jpeg, quality: 1) == .render)
+        #expect(try route(jpeg, convertsColor: true, sourceType: jpeg, quality: 1) == .render)
+        #expect(try route(jpeg, colorModel: kCGImagePropertyColorModelCMYK as String, sourceType: jpeg, quality: 1) == .render)
+        #expect(try route(jpeg, sourceType: UTType.png.identifier, quality: 1) == .transcode)
+        #expect(try route(jpeg, sourceType: nil, quality: 1) == .transcode)
+        #expect(try route(UTType.gif.identifier, metadata: .stripAll, sourceType: UTType.gif.identifier, quality: 1) == .transcode)
+    }
+
+    /// Only HEIC's metadata is rewritten in place without losing another field, and nothing strips in place.
+    @Test(.tags(.conversion)) func aCopyChangingMetadataIsHEICOnly() throws {
+        let heic = UTType.heic.identifier
+
+        #expect(try route(heic, metadata: .copyAllExceptLocation, sourceType: heic, quality: 1) == .copy)
+        #expect(try route(heic, sourceType: heic, quality: 1, hasOverlay: true) == .copy)
+        #expect(try route(heic, metadata: .stripAll, sourceType: heic, quality: 1) == .transcode)
+
+        for identifier in [UTType.jpeg.identifier, UTType.png.identifier, UTType.tiff.identifier] {
+            #expect(try route(identifier, metadata: .copyAllExceptLocation, sourceType: identifier, quality: 1) != .copy)
+            #expect(try route(identifier, sourceType: identifier, quality: 1, hasOverlay: true) != .copy)
+            #expect(try route(identifier, metadata: .stripAll, sourceType: identifier, quality: 1) != .copy)
+        }
     }
 
     // MARK: - Route
@@ -126,6 +225,21 @@ struct ImageFormatConverterRoutingTests {
         let decoded = try JSONDecoder().decode(ImageConversionOptions.self, from: Data("{}".utf8))
 
         #expect(decoded == ImageConversionOptions())
+    }
+
+    @Test(.tags(.conversion)) func optionsSavedBeforeTheColorProfileKeepTheOriginal() throws {
+        let decoded = try JSONDecoder().decode(ImageConversionOptions.self, from: Data(#"{"format":"public.png","quality":0.5}"#.utf8))
+
+        #expect(decoded.colorProfile == .keep)
+        #expect(decoded.format == UTType.png.identifier)
+    }
+
+    @Test(.tags(.conversion), arguments: ImageColorProfile.allCases)
+    func eachColorProfileRoundTrips(profile: ImageColorProfile) throws {
+        let options = ImageConversionOptions(colorProfile: profile)
+        let decoded = try JSONDecoder().decode(ImageConversionOptions.self, from: JSONEncoder().encode(options))
+
+        #expect(decoded.colorProfile == profile)
     }
 
     @Test func optionsRoundTripThroughJSON() throws {

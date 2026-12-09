@@ -93,7 +93,7 @@ extension ImageFormatConverter {
 
     /// Leaves the pixels, gain map and orientation as the transcode wrote them. `overlay` is laid over
     /// every namespace, the camera's included.
-    private func merge(_ metadata: CGImageMetadata, overlay: CGImageMetadata?, from encoded: URL, into url: URL, type: UTType) throws {
+    func merge(_ metadata: CGImageMetadata, overlay: CGImageMetadata?, from encoded: URL, into url: URL, type: UTType) throws {
         let keepsLocation = source.options.metadata != .copyAllExceptLocation
 
         guard let encodedSource = CGImageSourceCreateWithURL(encoded as CFURL, nil),

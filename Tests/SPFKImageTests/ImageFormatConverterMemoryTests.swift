@@ -55,6 +55,26 @@ final class ImageFormatConverterMemoryTests: BinTestCase {
         #expect(grown < 100, "grew \(Int(grown)) MB over 60 files")
     }
 
+    /// A change of space moves each file onto the render, which re-adds both maps.
+    @Test func convertingTheColorSpaceHoldsNoMemoryPerFile() async throws {
+        guard #available(macOS 15, iOS 18, *) else { return }
+
+        let input = try await Self.photoSizedGainMappedHEIC(in: bin)
+        try #require(AdjustmentFileFixtures.GainMapFormat.iso.info(input) != nil)
+
+        let options = ImageConversionOptions(format: UTType.heic.identifier, colorProfile: .srgb)
+        let bin = bin
+
+        let grown = try await retainedMemoryMB(warmUp: 16, measured: 60, width: 8) { index in
+            let output = bin.appendingPathComponent("srgb-\(index).heic")
+            let source = ImageConversionSource(input: input, output: output, options: options)
+            _ = try await ImageFormatConverter(source: source).convert()
+            try FileManager.default.removeItem(at: output)
+        }
+
+        #expect(grown < 100, "grew \(Int(grown)) MB over 60 files")
+    }
+
     /// 4:5 with 5° of straighten: each map now passes through a Core Image render per file.
     static let photoCrop = CropEdit.largestCentered(aspect: 4.0 / 5, imageWidth: 4032, imageHeight: 3024, straighten: 5)
 

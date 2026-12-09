@@ -36,11 +36,7 @@ public struct ImageFileEncoderInput {
         let height = image.height
         let rowBytes = width * 4 * (bitsPerComponent / 8)
 
-        let imageSpace = image.colorSpace.flatMap {
-            $0.model == .rgb && !CGColorSpaceUsesExtendedRange($0) && $0.copyICCData() != nil ? $0 : nil
-        }
-
-        guard let space = imageSpace ?? CGColorSpace(name: CGColorSpace.sRGB),
+        guard let space = Self.encodedColorSpace(of: image),
               let iccProfile = space.copyICCData() as Data?
         else { throw ImageConversionError.renderFailed }
 
@@ -90,5 +86,14 @@ public struct ImageFileEncoderInput {
             hasAlpha: hasAlpha,
             iccProfile: iccProfile
         )
+    }
+
+    /// The space ``rgbaPixels(bitsPerComponent:)`` draws `image` in.
+    static func encodedColorSpace(of image: CGImage) -> CGColorSpace? {
+        let imageSpace = image.colorSpace.flatMap {
+            $0.model == .rgb && !CGColorSpaceUsesExtendedRange($0) && $0.copyICCData() != nil ? $0 : nil
+        }
+
+        return imageSpace ?? CGColorSpace(name: CGColorSpace.sRGB)
     }
 }

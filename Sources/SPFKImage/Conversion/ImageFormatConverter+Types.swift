@@ -43,6 +43,11 @@ extension ImageFormatConverter {
         metadataTypeIdentifiers.contains(type.identifier)
     }
 
+    /// Whether ImageIO keeps a Display P3 or Adobe RGB profile written into `type`.
+    static func carriesColorProfile(_ type: UTType) -> Bool {
+        profileTypeIdentifiers.contains(type.identifier)
+    }
+
     static let avifIdentifier = "public.avif"
 
     static let nonPhotoTypeIdentifiers: Set<String> = [
@@ -59,6 +64,13 @@ extension ImageFormatConverter {
     static let metadataTypeIdentifiers: Set<String> = [
         UTType.jpeg.identifier, UTType.heic.identifier, avifIdentifier, UTType.png.identifier,
         UTType.tiff.identifier, UTType.gif.identifier, "com.adobe.photoshop-image",
+    ]
+
+    /// GIF, HEICS and PBM read back sRGB whatever was written, BMP and TGA no profile, OpenEXR a linear sRGB, and
+    /// JPEG 2000 cannot hold Display P3.
+    static let profileTypeIdentifiers: Set<String> = [
+        UTType.jpeg.identifier, UTType.heic.identifier, avifIdentifier, UTType.png.identifier,
+        UTType.tiff.identifier, "com.adobe.photoshop-image",
     ]
 
     /// Types whose metadata ImageIO rewrites losslessly. A transcode keeps only a few XMP namespaces, so it
