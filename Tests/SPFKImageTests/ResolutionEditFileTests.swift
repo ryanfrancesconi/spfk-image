@@ -19,7 +19,7 @@ final class ResolutionEditFileTests: BinTestCase {
         return destination
     }
 
-    @Test(arguments: [UTType.jpeg, .heic, .tiff])
+    @Test(arguments: [UTType.jpeg, .heic])
     func theResolutionChangesAndThePixelsDoNot(type: UTType) async throws {
         let source = try await ResolutionFixtures.camera(type, in: bin)
         try #require(ResolutionFixtures.resolution(of: source).width == ResolutionFixtures.sourceResolution)
@@ -65,14 +65,68 @@ final class ResolutionEditFileTests: BinTestCase {
         #expect(ResolutionFixtures.resolution(of: destination).width == 300)
     }
 
-    @Test func aPNGIsRefused() async throws {
-        let source = try await ResolutionFixtures.camera(.png, in: bin)
-        let destination = bin.appending(component: "rewritten.png", directoryHint: .notDirectory)
+    /// A PNG keeps its `pHYs` through the copy. A TIFF loses its EXIF capture date and time zone to the copy, and
+    /// a Photoshop TIFF its layers and image resources to a rewrap.
+    @Test(arguments: [UTType.png, .tiff])
+    func aPNGOrTIFFIsRefused(type: UTType) async throws {
+        let source = try await ResolutionFixtures.camera(type, in: bin)
+        let destination = bin.appendingPathComponent("rewritten").appendingPathExtension(for: type)
 
-        #expect(throws: ImageAdjustmentRenderError.unwritableType(UTType.png.identifier)) {
+        #expect(throws: ImageAdjustmentRenderError.unwritableType(type.identifier)) {
             try ResolutionEdit.rewriteFile(source: source, destination: destination, resolution: 300)
         }
         #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    /// Every field the source states survives but the resolution, in its EXIF, GPS and XMP.
+    @Test(arguments: [UTType.jpeg, .heic])
+    func nothingButTheResolutionIsLost(type: UTType) async throws {
+        let source = try await ResolutionCopyFixtures.tagged(type, in: bin)
+        let destination = try rewritten(source)
+
+        let kept = try Self.statedPaths(of: destination)
+        let lost = try Self.statedPaths(of: source).subtracting(kept)
+        #expect(lost == [], "\(lost.sorted()) // \(kept.sorted())")
+        #expect(try ResolutionCopyFixtures.keywordCount(destination) == AdjustmentFileFixtures.keywords.count)
+        #expect(try ResolutionCopyFixtures.properties(destination)[kCGImagePropertyOrientation as String] as? Int == 6)
+    }
+
+    /// A JPEG's EXIF thumbnail is carried.
+    @Test func aJPEGKeepsItsEXIFThumbnail() throws {
+        let source = bin.appending(component: "thumbnailed.jpg", directoryHint: .notDirectory)
+        try FileManager.default.copyItem(at: TestBundleResources.shared.songbird_exif_thumbnail, to: source)
+        try #require(try Self.hasThumbnail(source))
+
+        let destination = try rewritten(source)
+
+        #expect(try Self.hasThumbnail(destination))
+    }
+
+    /// Each metadata path `url` holds with its value, the resolution's left out. An array or structure is listed by its
+    /// members.
+    private static func statedPaths(of url: URL) throws -> Set<String> {
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let metadata = try #require(CGImageSourceCopyMetadataAtIndex(source, 0, nil))
+        let resolutionPaths: Set<String> = ["tiff:XResolution", "tiff:YResolution", "tiff:ResolutionUnit"]
+        var paths = Set<String>()
+
+        CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, [kCGImageMetadataEnumerateRecursively: true] as CFDictionary) { path, tag in
+            let path = path as String
+
+            if !resolutionPaths.contains(path), CGImageMetadataTagGetType(tag) == .string {
+                paths.insert("\(path)=\(CGImageMetadataTagCopyValue(tag).map { String(describing: $0) } ?? "")")
+            }
+
+            return true
+        }
+
+        return paths
+    }
+
+    private static func hasThumbnail(_ url: URL) throws -> Bool {
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let options = [kCGImageSourceCreateThumbnailFromImageIfAbsent: false, kCGImageSourceThumbnailMaxPixelSize: 4096] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options) != nil
     }
 
     @Test func anExistingDestinationIsLeftAloneWithTheSource() throws {

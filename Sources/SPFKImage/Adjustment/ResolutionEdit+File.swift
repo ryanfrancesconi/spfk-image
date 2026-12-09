@@ -8,8 +8,9 @@ import UniformTypeIdentifiers
 /// A file's stated resolution, changed without touching its pixels.
 public enum ResolutionEdit {
     /// The types ``rewriteFile(source:destination:resolution:)`` can write. A PNG keeps its own `pHYs` through
-    /// the rewrite.
-    public static let losslessRewriteTypes: Set<UTType> = [.jpeg, .heic, .tiff]
+    /// the rewrite; a TIFF loses its EXIF capture date and time zone to it, and a Photoshop TIFF its layers to a
+    /// re-encode.
+    public static let losslessRewriteTypes: Set<UTType> = [.jpeg, .heic]
 
     /// Copies `source` to `destination` with only its resolution changed to `resolution` pixels per inch.
     ///
