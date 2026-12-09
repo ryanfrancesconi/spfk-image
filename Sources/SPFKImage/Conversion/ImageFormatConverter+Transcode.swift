@@ -35,6 +35,7 @@ extension ImageFormatConverter {
         var options: [CFString: Any] = [
             kCGImageDestinationLossyCompressionQuality: source.options.quality,
         ]
+        options.merge(Self.resolutionProperties(source.options.resolution)) { $1 }
 
         if let maxPixelSize {
             options[kCGImageDestinationImageMaxPixelSize] = maxPixelSize
@@ -79,14 +80,21 @@ extension ImageFormatConverter {
         var options: [CFString: Any] = [
             kCGImagePropertyOrientation: source.inputOrientation(properties).rawValue,
         ]
+        options.merge(Self.resolutionProperties(source.options.resolution)) { $1 }
 
         if source.options.metadata == .copyAllExceptLocation {
             options[kCGImageMetadataShouldExcludeGPS] = true
         }
 
-        CGImageDestinationAddImageAndMetadata(
-            destination, image, try Self.copiedMetadata(imageSource, index: index, overlay: overlayMetadata()), options as CFDictionary
-        )
+        var metadata = try Self.copiedMetadata(imageSource, index: index, overlay: overlayMetadata())
+
+        if source.options.resolution != nil {
+            let written = metadata ?? CGImageMetadataCreateMutable()
+            Self.setResolution(written, source.options.resolution)
+            metadata = written
+        }
+
+        CGImageDestinationAddImageAndMetadata(destination, image, metadata, options as CFDictionary)
 
         guard CGImageDestinationFinalize(destination) else { throw ImageConversionError.encodeFailed(type.identifier) }
     }
@@ -104,6 +112,8 @@ extension ImageFormatConverter {
         if let overlay {
             Self.lay(overlay, over: merged)
         }
+
+        Self.setResolution(merged, source.options.resolution)
 
         var options: [CFString: Any] = [
             kCGImageDestinationMetadata: merged,

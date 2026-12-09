@@ -26,6 +26,7 @@ extension ImageFormatConverter {
 
     /// - Parameter sourceType: the input's type; nil never copies.
     /// - Parameter quality: a lossy type is copied only at full quality, where a re-encode can only lose.
+    /// - Parameter setsResolution: a copy keeps the input's own resolution, so a resolution to write never copies.
     static func route(
         to type: UTType,
         orientation: Int,
@@ -34,6 +35,7 @@ extension ImageFormatConverter {
         resizeTranscodes: Bool,
         adjusts: Bool,
         convertsColor: Bool = false,
+        setsResolution: Bool = false,
         metadata: ImageMetadataCopyScheme,
         sourceType: String? = nil,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
@@ -49,7 +51,7 @@ extension ImageFormatConverter {
             return .render
         }
 
-        if sourceType == type.identifier, !resizes, copiesLosslessly(type, metadata: metadata, hasOverlay: hasOverlay),
+        if sourceType == type.identifier, !resizes, !setsResolution, copiesLosslessly(type, metadata: metadata, hasOverlay: hasOverlay),
            !usesQuality(type) || quality >= 1
         {
             return .copy
@@ -68,6 +70,11 @@ extension ImageFormatConverter {
         // A resize into JPEG strips EXIF and enlarges a smaller source; into PNG or TIFF it adds alpha. Into
         // HEIC it can miss a short side by a pixel.
         if resizes, type.identifier != UTType.heic.identifier || !resizeTranscodes {
+            return .render
+        }
+
+        // Stripped into JPEG, a transcode from HEIC states 72 ppi whatever resolution it is given.
+        if setsResolution, metadata == .stripAll, type.identifier == UTType.jpeg.identifier {
             return .render
         }
 
@@ -162,6 +169,7 @@ extension ImageFormatConverter {
                 resizeTranscodes: source.options.sizeLimit?.transcodesExactly ?? true,
                 adjusts: adjusts,
                 convertsColor: !adjusts && convertsColor(into: target, imageSource, index: index, properties: properties),
+                setsResolution: source.options.resolution != nil,
                 metadata: source.options.metadata,
                 sourceType: copies ? CGImageSourceGetType(imageSource) as String? : nil,
                 quality: source.options.quality,

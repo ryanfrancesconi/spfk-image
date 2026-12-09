@@ -49,6 +49,11 @@ public struct ImageConversionFormats: Sendable {
         encoder(for: type) != nil || ImageFormatConverter.carriesColorProfile(type)
     }
 
+    /// Whether a converted file of `type` keeps ``ImageConversionOptions/resolution``.
+    public func carriesResolution(_ type: UTType) -> Bool {
+        encoder(for: type) != nil || ImageFormatConverter.carriesResolution(type)
+    }
+
     func encoder(for type: UTType) -> (any ImageFileEncoder)? {
         encoders.first { $0.type.identifier == type.identifier }
     }

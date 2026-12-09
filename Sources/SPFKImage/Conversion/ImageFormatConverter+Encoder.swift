@@ -28,6 +28,7 @@ extension ImageFormatConverter {
             index: index,
             scheme: source.options.metadata,
             size: PixelSize(width: image.width, height: image.height),
+            resolution: source.options.resolution,
             type: encoder.type,
             overlay: overlayMetadata()
         ) { metadata in
@@ -43,17 +44,25 @@ extension ImageFormatConverter {
     }
 
     /// The source's metadata with `overlay` laid over it, as an EXIF block and an XMP packet, stating
-    /// orientation 1 and `size`, after `fit`.
+    /// orientation 1, `size` and any `resolution`, after `fit`. Under Strip All, only the resolution.
     static func encoderMetadata(
         _ imageSource: CGImageSource,
         index: Int,
         scheme: ImageMetadataCopyScheme,
         size: PixelSize,
+        resolution: Double? = nil,
         type: UTType,
         overlay: CGImageMetadata? = nil,
         fit: (CGMutableImageMetadata) -> Void = { _ in }
     ) throws -> (exif: Data?, xmp: Data?) {
-        guard scheme != .stripAll else { return (nil, nil) }
+        guard scheme != .stripAll else {
+            // The resolution asked for is all that is written.
+            guard let resolution else { return (nil, nil) }
+
+            let metadata = CGImageMetadataCreateMutable()
+            setResolution(metadata, resolution)
+            return try (exifBlock(metadata, type: type), nil)
+        }
 
         // A source holding no metadata still gains the written size and color space.
         let metadata = copiedMetadata(imageSource, index: index, overlay: overlay) ?? CGImageMetadataCreateMutable()
@@ -69,6 +78,8 @@ extension ImageFormatConverter {
                 throw ImageConversionError.encodeFailed(type.identifier)
             }
         }
+
+        setResolution(metadata, resolution)
 
         if scheme == .copyAllExceptLocation {
             removeLocation(from: metadata)

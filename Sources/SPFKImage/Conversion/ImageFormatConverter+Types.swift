@@ -48,6 +48,11 @@ extension ImageFormatConverter {
         profileTypeIdentifiers.contains(type.identifier)
     }
 
+    /// Whether ImageIO keeps a resolution written into `type`.
+    static func carriesResolution(_ type: UTType) -> Bool {
+        resolutionTypeIdentifiers.contains(type.identifier)
+    }
+
     static let avifIdentifier = "public.avif"
 
     static let nonPhotoTypeIdentifiers: Set<String> = [
@@ -71,6 +76,12 @@ extension ImageFormatConverter {
     static let profileTypeIdentifiers: Set<String> = [
         UTType.jpeg.identifier, UTType.heic.identifier, avifIdentifier, UTType.png.identifier,
         UTType.tiff.identifier, "com.adobe.photoshop-image",
+    ]
+
+    /// GIF loses it when its metadata is stripped, and JPEG 2000 always states 72.
+    static let resolutionTypeIdentifiers: Set<String> = [
+        UTType.jpeg.identifier, UTType.heic.identifier, avifIdentifier, UTType.png.identifier,
+        UTType.tiff.identifier, "com.adobe.photoshop-image", "com.microsoft.bmp",
     ]
 
     /// Types whose metadata ImageIO rewrites losslessly. A transcode keeps only a few XMP namespaces, so it

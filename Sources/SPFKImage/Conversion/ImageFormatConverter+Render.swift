@@ -128,6 +128,7 @@ extension ImageFormatConverter {
             kCGImageDestinationLossyCompressionQuality: source.options.quality,
             kCGImagePropertyOrientation: 1,
         ]
+        options.merge(Self.resolutionProperties(source.options.resolution)) { $1 }
 
         if !Self.carriesMetadata(type) {
             // A type that keeps no metadata can refuse the image when metadata comes with it, as HEIF sequences do.
@@ -149,6 +150,7 @@ extension ImageFormatConverter {
             )
             fitMetadata(metadata, properties: properties, written: PixelSize(width: cgImage.width, height: cgImage.height))
             Self.setColorSpace(metadata, written: cgImage.colorSpace, source: sourceSpace)
+            Self.setResolution(metadata, source.options.resolution)
 
             if source.options.metadata == .copyAllExceptLocation {
                 options[kCGImageMetadataShouldExcludeGPS] = true

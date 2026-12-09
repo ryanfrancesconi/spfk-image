@@ -19,6 +19,13 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         didSet { sizeLimit = ImageSizeLimit.sanitized(sizeLimit) }
     }
 
+    /// Pixels per inch written into each output, or `nil` for the source's own. Within ``resolutionRange``.
+    public var resolution: Double? {
+        didSet { resolution = Self.sanitized(resolution: resolution) }
+    }
+
+    public static let resolutionRange: ClosedRange<Double> = 1 ... 10000
+
     public var conflictScheme: FileConflictScheme
 
     public var metadata: ImageMetadataCopyScheme
@@ -30,6 +37,7 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         format: String = UTType.jpeg.identifier,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
         sizeLimit: ImageSizeLimit? = nil,
+        resolution: Double? = nil,
         conflictScheme: FileConflictScheme = .overwrite,
         metadata: ImageMetadataCopyScheme = .copyAll,
         colorProfile: ImageColorProfile = .keep
@@ -37,6 +45,7 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         self.format = format
         self.quality = Self.sanitized(quality: quality)
         self.sizeLimit = ImageSizeLimit.sanitized(sizeLimit)
+        self.resolution = Self.sanitized(resolution: resolution)
         self.conflictScheme = conflictScheme
         self.metadata = metadata
         self.colorProfile = colorProfile
@@ -46,6 +55,7 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         case format
         case quality
         case sizeLimit
+        case resolution
         case conflictScheme
         case metadata
         case colorProfile
@@ -67,6 +77,7 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
             format: container.decodeIfPresent(String.self, forKey: .format) ?? defaults.format,
             quality: container.decodeIfPresent(Double.self, forKey: .quality) ?? defaults.quality,
             sizeLimit: sizeLimit,
+            resolution: container.decodeIfPresent(Double.self, forKey: .resolution),
             conflictScheme: container.decodeIfPresent(FileConflictScheme.self, forKey: .conflictScheme) ?? defaults.conflictScheme,
             metadata: container.decodeIfPresent(ImageMetadataCopyScheme.self, forKey: .metadata) ?? defaults.metadata,
             colorProfile: container.decodeIfPresent(ImageColorProfile.self, forKey: .colorProfile) ?? defaults.colorProfile
@@ -76,5 +87,10 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
     private static func sanitized(quality: Double) -> Double {
         guard quality.isFinite else { return ImageAdjustmentRenderer.defaultFileQuality }
         return min(1, max(0, quality))
+    }
+
+    private static func sanitized(resolution: Double?) -> Double? {
+        guard let resolution, resolution.isFinite, resolutionRange.contains(resolution) else { return nil }
+        return resolution
     }
 }

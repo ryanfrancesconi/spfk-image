@@ -21,6 +21,7 @@ struct ImageFormatConverterRoutingTests {
         resizeTranscodes: Bool = true,
         adjusts: Bool = false,
         convertsColor: Bool = false,
+        setsResolution: Bool = false,
         metadata: ImageMetadataCopyScheme = .copyAll,
         sourceType: String? = nil,
         quality: Double = ImageAdjustmentRenderer.defaultFileQuality,
@@ -34,6 +35,7 @@ struct ImageFormatConverterRoutingTests {
             resizeTranscodes: resizeTranscodes,
             adjusts: adjusts,
             convertsColor: convertsColor,
+            setsResolution: setsResolution,
             metadata: metadata,
             sourceType: sourceType,
             quality: quality,
@@ -113,6 +115,29 @@ struct ImageFormatConverterRoutingTests {
         #expect(try route(jpeg, sourceType: UTType.png.identifier, quality: 1) == .transcode)
         #expect(try route(jpeg, sourceType: nil, quality: 1) == .transcode)
         #expect(try route(UTType.gif.identifier, metadata: .stripAll, sourceType: UTType.gif.identifier, quality: 1) == .transcode)
+    }
+
+    /// A copy keeps the input's own resolution, so one to write is never a copy.
+    @Test(.tags(.conversion), arguments: [UTType.jpeg.identifier, UTType.heic.identifier, UTType.png.identifier, UTType.tiff.identifier])
+    func aCopyCandidateWithAResolutionIsNotACopy(identifier: String) throws {
+        #expect(try route(identifier, sourceType: identifier, quality: 1) == .copy)
+        #expect(try route(identifier, setsResolution: true, sourceType: identifier, quality: 1) != .copy)
+    }
+
+    /// A resolution changes the route only where the transcode would not keep it: stripped into JPEG.
+    @Test(.tags(.conversion), arguments: ImageMetadataCopyScheme.allCases)
+    func aResolutionAloneRendersOnlyStrippedIntoJPEG(metadata: ImageMetadataCopyScheme) throws {
+        for type in ImageFormatConverter.imageIOOutputTypes {
+            for orientation in [1, 6] {
+                for resizes in [false, true] {
+                    let without = try route(type.identifier, orientation: orientation, resizes: resizes, metadata: metadata)
+                    let with = try route(type.identifier, orientation: orientation, resizes: resizes, setsResolution: true, metadata: metadata)
+                    let rendersForIt = metadata == .stripAll && type.identifier == UTType.jpeg.identifier && without == .transcode
+
+                    #expect(with == (rendersForIt ? .render : without), "\(type.identifier) \(orientation) \(resizes)")
+                }
+            }
+        }
     }
 
     /// Only HEIC's metadata is rewritten in place without losing another field, and nothing strips in place.
