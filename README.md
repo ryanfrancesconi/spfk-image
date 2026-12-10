@@ -38,7 +38,7 @@ conversion over Core Image and ImageIO.
 
 ## Concurrency
 
-Blocking RAW decodes, file renders and conversions wait for a `BlockingCallLimiter` slot.
+Blocking RAW decodes, file renders and conversions wait for a `BlockingCallLimiter` slot; other images decode inline on the calling task.
 
 ## About
 
