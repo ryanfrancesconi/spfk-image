@@ -3,8 +3,8 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
-import os
 import simd
+import Synchronization
 
 /// Color cubes built from a ``ColorCubeTransform``, and the cache holding the last cube of each.
 enum ColorCube {
@@ -12,7 +12,7 @@ enum ColorCube {
     static let dimension = 32
 
     /// The last cube each transform type built, with the transform it was built from.
-    private static let cache = OSAllocatedUnfairLock<[ObjectIdentifier: (transform: any ColorCubeTransform, data: Data)]>(initialState: [:])
+    private static let cache = Mutex<[ObjectIdentifier: (transform: any ColorCubeTransform, data: Data)]>([:])
 
     /// `image` through a cube sampling `transform`, in the transform's ``ColorCubeTransform/space``.
     static func apply<T: ColorCubeTransform>(_ transform: T, to image: CIImage) -> CIImage {
