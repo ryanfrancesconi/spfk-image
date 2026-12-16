@@ -14,7 +14,7 @@ extension StillImageThumbnail {
     /// a camera it has no decoder for renders every adjustment on the file's embedded preview.
     ///
     /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
-    public static func developed(
+    @concurrent public static func developed(
         url: URL,
         maxPixelSize: Int,
         recipe: StillThumbnailRecipe,

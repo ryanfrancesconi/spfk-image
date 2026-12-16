@@ -13,7 +13,7 @@ enum AutoAnalysis {
     /// The enhancement analyzes the balanced image because Temperature and Tint render before the
     /// levels it sets. `image` is the unadjusted source, upright: the analysis detects faces, which is
     /// orientation sensitive.
-    static func adjustments(for image: CIImage) async -> ImageAdjustmentDescription {
+    @concurrent static func adjustments(for image: CIImage) async -> ImageAdjustmentDescription {
         let balance = WhiteBalanceAnalysis.adjustments(for: image)
         let balanced = balance.color.temperature == 0 && balance.color.tint == 0
             ? image
@@ -27,7 +27,7 @@ enum AutoAnalysis {
 
     /// Core Image's automatic enhancement of `image` alone. Face balance and red-eye have no field and
     /// are dropped.
-    static func enhancement(for image: CIImage) async -> ImageAdjustmentDescription {
+    @concurrent static func enhancement(for image: CIImage) async -> ImageAdjustmentDescription {
         var result = ImageAdjustmentDescription()
 
         let filters = await BlockingCallLimiter.shared.run {

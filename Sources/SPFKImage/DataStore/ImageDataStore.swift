@@ -114,7 +114,7 @@ extension ImageDataStore {
     ///
     /// Thumbnail reads run off the actor, so many proceed at once. Every thumbnail write replaces
     /// the file atomically, so a read finds the whole file or none.
-    public nonisolated func fetch(_ type: CachedImageType, for url: URL) async -> CGImage? {
+    @concurrent public nonisolated func fetch(_ type: CachedImageType, for url: URL) async -> CGImage? {
         let key = url.sha256
 
         switch type {

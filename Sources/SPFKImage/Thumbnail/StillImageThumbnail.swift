@@ -40,11 +40,11 @@ public enum StillImageThumbnail {
     /// ``make(url:maxPixelSize:allowsEmbeddedThumbnail:fileOrientation:)`` for async code.
     ///
     /// A RAW decode blocks its thread on work needing a cooperative thread, so it runs under a
-    /// `limiter` slot; anything else decodes inline. Never call it from the main actor.
+    /// `limiter` slot; anything else decodes inline.
     ///
     /// - Parameter limiter: background work passes one of its own, leaving the shared slots to
     ///   what is on screen.
-    public static func admitted(
+    @concurrent public static func admitted(
         url: URL,
         maxPixelSize: Int,
         allowsEmbeddedThumbnail: Bool,

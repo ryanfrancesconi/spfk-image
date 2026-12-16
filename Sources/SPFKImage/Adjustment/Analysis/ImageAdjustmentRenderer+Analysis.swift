@@ -10,7 +10,7 @@ extension ImageAdjustmentRenderer {
     /// `orientation` applied. `nil` when it cannot be decoded. Security-scoped access is the caller's.
     ///
     /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
-    public static func autoAdjustments(
+    @concurrent public static func autoAdjustments(
         contentsOf url: URL,
         orientation: OrientationEdit = .up,
         cropEdit: CropEdit = CropEdit(),
@@ -29,7 +29,7 @@ extension ImageAdjustmentRenderer {
     /// cannot be decoded. Security-scoped access is the caller's.
     ///
     /// - Parameter fileOrientation: the orientation the file displays with when it is not its own tag.
-    public static func analysisImage(
+    @concurrent public static func analysisImage(
         contentsOf url: URL,
         orientation: OrientationEdit = .up,
         cropEdit: CropEdit = CropEdit(),

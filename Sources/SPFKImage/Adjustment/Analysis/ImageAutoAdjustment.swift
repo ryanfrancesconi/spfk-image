@@ -18,7 +18,7 @@ public enum ImageAutoAdjustment: Sendable, CaseIterable {
     }
 
     /// `image` is the unadjusted source, upright.
-    public func analyze(_ image: CIImage) async -> ImageAdjustmentDescription {
+    @concurrent public func analyze(_ image: CIImage) async -> ImageAdjustmentDescription {
         switch self {
         case .adjust: await AutoAnalysis.adjustments(for: image)
         case .whiteBalance: WhiteBalanceAnalysis.adjustments(for: image)

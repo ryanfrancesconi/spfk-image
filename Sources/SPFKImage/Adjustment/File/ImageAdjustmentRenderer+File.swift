@@ -28,7 +28,7 @@ extension ImageAdjustmentRenderer {
     /// and exists afterwards only if this returns; `source` is never written.
     /// `stage` is called as each stage begins, and not after a throw. Waits for a ``BlockingCallLimiter`` slot,
     /// since an AV1 encode blocks its thread.
-    public func renderFile(
+    @concurrent public func renderFile(
         _ adjustments: ImageAdjustmentDescription,
         orientation: OrientationEdit = .up,
         crop: CropEdit = CropEdit(),

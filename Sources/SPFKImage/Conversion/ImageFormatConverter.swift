@@ -25,7 +25,7 @@ public struct ImageFormatConverter: Sendable {
 
     /// Converts the source's primary image and returns the source as written, its output renamed by a
     /// `.unique` conflict. Neither `input` nor `originalInput` is ever written.
-    public func convert() async throws -> ImageConversionSource {
+    @concurrent public func convert() async throws -> ImageConversionSource {
         try Task.checkCancellation()
 
         // Ahead of the conflict handling, which replaces an existing output.
