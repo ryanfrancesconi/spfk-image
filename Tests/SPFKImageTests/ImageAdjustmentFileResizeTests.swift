@@ -32,7 +32,7 @@ final class ImageAdjustmentFileResizeTests {
     // MARK: - Fixtures
 
     /// A `width × height` sRGB gradient whose EXIF states its pixel size.
-    private func source(_ type: UTType, width: Int, height: Int, orientation: Int = 1, resolution: Double? = nil) throws -> URL {
+    private func source(_ type: UTType, width: Int, height: Int, orientation: Int = 1, resolution: Double? = nil) async throws -> URL {
         let url = directory.appendingPathComponent("source-\(UUID().uuidString)").appendingPathExtension(for: type)
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(
@@ -50,11 +50,15 @@ final class ImageAdjustmentFileResizeTests {
         let metadata = CGImageMetadataCreateMutable()
         ImageFormatConverter.setPixelDimensions(metadata, width: width, height: height)
 
-        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
         var options: [CFString: Any] = [kCGImagePropertyOrientation: orientation]
         if let resolution { options.merge([kCGImagePropertyDPIWidth: resolution, kCGImagePropertyDPIHeight: resolution]) { $1 } }
-        CGImageDestinationAddImageAndMetadata(destination, image, metadata, options as CFDictionary)
-        #expect(CGImageDestinationFinalize(destination))
+
+        // A HEIC or AVIF encode blocks on Dispatch work.
+        try await BlockingCallLimiter.shared.run {
+            let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+            CGImageDestinationAddImageAndMetadata(destination, image, metadata, options as CFDictionary)
+            #expect(CGImageDestinationFinalize(destination))
+        }
 
         return url
     }
@@ -81,7 +85,7 @@ final class ImageAdjustmentFileResizeTests {
     // MARK: - Size
 
     @Test func longEdgeReducesToTheLimit() async throws {
-        let source = try source(.jpeg, width: 4032, height: 3024)
+        let source = try await source(.jpeg, width: 4032, height: 3024)
         let resized = output(.jpeg)
 
         try await renderer.renderFile(adjustments, sizeLimit: .longEdge(pixels: 1024), source: source, destination: resized)
@@ -92,7 +96,7 @@ final class ImageAdjustmentFileResizeTests {
     }
 
     @Test func limitAppliesToTheCroppedTurnedPicture() async throws {
-        let source = try source(.jpeg, width: 4032, height: 3024)
+        let source = try await source(.jpeg, width: 4032, height: 3024)
         let crop = CropEdit(centerX: 0.1, width: 0.5, height: 0.9)
         let full = output(.jpeg)
         let resized = output(.jpeg)
@@ -114,7 +118,7 @@ final class ImageAdjustmentFileResizeTests {
 
     /// AVIF stores no orientation, so the turn is drawn into the pixels before the resize.
     @Test func limitAppliesToABakedTurn() async throws {
-        let source = try source(AdjustmentFileFixtures.avif, width: 400, height: 300)
+        let source = try await source(AdjustmentFileFixtures.avif, width: 400, height: 300)
         let resized = output(AdjustmentFileFixtures.avif)
 
         try await renderer.renderFile(adjustments, orientation: .right, sizeLimit: .longEdge(pixels: 100), source: source, destination: resized)
@@ -126,7 +130,7 @@ final class ImageAdjustmentFileResizeTests {
 
     @Test(arguments: [ImageSizeLimit?.none, .longEdge(pixels: 8000), .percent(100)])
     func noReductionRendersFullSize(limit: ImageSizeLimit?) async throws {
-        let source = try source(.jpeg, width: 4032, height: 3024)
+        let source = try await source(.jpeg, width: 4032, height: 3024)
         let resized = output(.jpeg)
 
         try await renderer.renderFile(adjustments, sizeLimit: limit, source: source, destination: resized)
@@ -138,7 +142,7 @@ final class ImageAdjustmentFileResizeTests {
 
     @Test(arguments: [UTType.jpeg, .heic])
     func exifSizeMatchesTheResizedPixels(type: UTType) async throws {
-        let source = try source(type, width: 4032, height: 3024)
+        let source = try await source(type, width: 4032, height: 3024)
         let resized = output(type)
 
         try await renderer.renderFile(adjustments, sizeLimit: .longEdge(pixels: 1024), source: source, destination: resized)
@@ -152,7 +156,7 @@ final class ImageAdjustmentFileResizeTests {
 
     @Test(arguments: [UTType.jpeg, .tiff, .png], [ImageSizeLimit?.none, .longEdge(pixels: 100)])
     func resolutionIsWritten(type: UTType, limit: ImageSizeLimit?) async throws {
-        let source = try source(type, width: 400, height: 300)
+        let source = try await source(type, width: 400, height: 300)
         let resized = output(type)
 
         try await renderer.renderFile(adjustments, sizeLimit: limit, resolution: 300, source: source, destination: resized)
@@ -164,7 +168,7 @@ final class ImageAdjustmentFileResizeTests {
     }
 
     @Test func noResolutionKeepsTheSourceResolution() async throws {
-        let source = try source(.tiff, width: 400, height: 300)
+        let source = try await source(.tiff, width: 400, height: 300)
         let resized = output(.tiff)
 
         try await renderer.renderFile(adjustments, sizeLimit: .longEdge(pixels: 100), source: source, destination: resized)
@@ -178,7 +182,7 @@ final class ImageAdjustmentFileResizeTests {
     /// A render given no resolution carries the one the source states, resized or cropped.
     @Test(arguments: [UTType.jpeg, .tiff, .png], [true, false])
     func noResolutionKeepsAStatedResolution(type: UTType, resizes: Bool) async throws {
-        let source = try source(type, width: 400, height: 300, resolution: 240)
+        let source = try await source(type, width: 400, height: 300, resolution: 240)
         let rendered = output(type)
         try #require(ResolutionFixtures.resolution(of: source).width == 240)
 
