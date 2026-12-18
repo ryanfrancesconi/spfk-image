@@ -293,8 +293,10 @@ final class ImageAdjustmentFileRenderTests {
         let bytes = try Data(contentsOf: source)
         let output = destination(for: source)
 
-        #expect(throws: ImageAdjustmentRenderError.readBackMismatch) {
-            try self.renderer.renderFile(self.brighter, source: source, destination: output, quality: 0.9, expectedOrientation: 1)
+        await #expect(throws: ImageAdjustmentRenderError.readBackMismatch) {
+            try await BlockingCallLimiter.shared.run {
+                try self.renderer.renderFile(self.brighter, source: source, destination: output, quality: 0.9, expectedOrientation: 1)
+            }
         }
 
         #expect(!FileManager.default.fileExists(atPath: output.path))
