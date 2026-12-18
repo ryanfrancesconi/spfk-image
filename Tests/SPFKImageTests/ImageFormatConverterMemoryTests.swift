@@ -7,6 +7,7 @@ import ImageIO
 import SPFKBase
 import SPFKBaseTesting
 import SPFKTesting
+import SPFKVisualBase
 import Testing
 import UniformTypeIdentifiers
 

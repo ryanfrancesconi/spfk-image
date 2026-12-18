@@ -4,6 +4,7 @@ import CoreImage
 import Foundation
 import SPFKBase
 import SPFKTesting
+import SPFKVisualBase
 import Testing
 
 @testable import SPFKImage

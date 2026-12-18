@@ -3,6 +3,7 @@
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 import UniformTypeIdentifiers
 
 #if os(macOS)

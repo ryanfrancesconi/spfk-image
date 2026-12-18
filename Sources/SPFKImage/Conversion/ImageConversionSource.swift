@@ -3,6 +3,7 @@
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 
 /// One file's conversion: where ``ImageFormatConverter`` reads, where it writes, and how.
 public struct ImageConversionSource: Sendable {

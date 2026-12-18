@@ -3,6 +3,7 @@
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 
 extension ImageFormatConverter {
     /// Sets EXIF `PixelXDimension` and `PixelYDimension`, which ImageIO leaves stale in a HEIC whose

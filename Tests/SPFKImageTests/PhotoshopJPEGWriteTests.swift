@@ -8,6 +8,7 @@
     import SPFKBaseTesting
     import SPFKMetadataImage
     import SPFKTesting
+    import SPFKVisualBase
     import Testing
     import UniformTypeIdentifiers
 

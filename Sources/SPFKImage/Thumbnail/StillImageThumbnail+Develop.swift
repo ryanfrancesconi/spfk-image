@@ -4,6 +4,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import SPFKBase
+import SPFKVisualBase
 
 extension StillImageThumbnail {
     /// `url` developed through `recipe`, upright, in 8-bit sRGB, its long edge `maxPixelSize` or the

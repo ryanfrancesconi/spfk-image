@@ -4,6 +4,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 
 /// What ``ImageAdjustmentRenderer/renderFile(_:orientation:crop:sizeLimit:resolution:source:destination:quality:stage:)`` is doing. A Core
 /// Image render reports no fraction of its own, so the stage is the only progress it has.

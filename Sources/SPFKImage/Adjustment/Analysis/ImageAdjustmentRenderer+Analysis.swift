@@ -4,6 +4,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 
 extension ImageAdjustmentRenderer {
     /// `kind` for the file at `url`, analyzed at ``autoAnalysisSize`` over `cropEdit`'s kept area with

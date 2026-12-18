@@ -4,6 +4,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 import UniformTypeIdentifiers
 
 /// Develops a RAW file through `CIRAWFilter`, with Exposure, Temperature, Tint and Noise Reduction

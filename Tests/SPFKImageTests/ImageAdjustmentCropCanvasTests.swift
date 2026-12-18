@@ -3,6 +3,7 @@
 import CoreImage
 import Foundation
 import SPFKBase
+import SPFKVisualBase
 import Testing
 
 @testable import SPFKImage

@@ -3,6 +3,7 @@
 import CoreImage
 import Foundation
 import SPFKBase
+import SPFKVisualBase
 
 /// Applies an ``ImageAdjustmentDescription`` to an image through Core Image.
 ///

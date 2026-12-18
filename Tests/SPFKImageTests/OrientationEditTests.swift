@@ -4,13 +4,14 @@ import CoreImage
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 import Testing
 import UniformTypeIdentifiers
 
 @testable import SPFKImage
 
-/// Each edit checked against pixels: a 2×3 bitmap whose six values are distinct, compared after
-/// ImageIO displays a tagged file and after ``OrientationEdit/apply(to:)``.
+/// The preview render's orientation checked against pixels: a 2×3 bitmap whose six values are distinct.
+/// ``OrientationEdit/apply(to:)`` itself is tested in spfk-visual-base.
 struct OrientationEditTests {
     typealias Grid = [[Int]]
 
@@ -85,63 +86,10 @@ struct OrientationEditTests {
         return try Self.grid(try #require(context.createCGImage(output, from: output.extent)))
     }
 
-    // MARK: - Definition
-
-    @Test(arguments: OrientationEdit.allCases)
-    func applyMatchesImageIOsDisplayOfTheTag(edit: OrientationEdit) throws {
-        #expect(try applied(edit, to: Self.values) == Self.displayed(Self.values, tag: edit.rawValue))
-    }
-
-    /// An edit performed on a tagged file's display matches the file retagged with the composed value.
-    @Test(arguments: OrientationEdit.allCases, OrientationEdit.allCases)
-    func composedTagDisplaysTheEditedImage(edit: OrientationEdit, file: OrientationEdit) throws {
-        let shown = try Self.displayed(Self.values, tag: file.rawValue)
-
-        #expect(try applied(edit, to: shown) == Self.displayed(Self.values, tag: edit.applied(toFileOrientation: file.rawValue)))
-    }
-
-    @Test(arguments: OrientationEdit.allCases, OrientationEdit.Command.allCases)
-    func aCommandActsOnTheDisplayedImage(start: OrientationEdit, command: OrientationEdit.Command) throws {
-        let shown = try applied(start, to: Self.values)
-
-        #expect(try applied(start.applying(command), to: Self.values) == applied(command.edit, to: shown))
-    }
-
-    @Test func rotateRightIsClockwise() throws {
-        #expect(try applied(OrientationEdit.up.rotatedRight, to: Self.values) == [[180, 100, 20], [220, 140, 60]])
-    }
-
-    @Test func rotateLeftIsCounterclockwise() throws {
-        #expect(try applied(OrientationEdit.up.rotatedLeft, to: Self.values) == [[60, 140, 220], [20, 100, 180]])
-    }
-
-    @Test func flipHorizontalMirrorsLeftToRight() throws {
-        #expect(try applied(OrientationEdit.up.flippedHorizontally, to: Self.values) == [[60, 20], [140, 100], [220, 180]])
-    }
-
-    @Test func flipVerticalMirrorsTopToBottom() throws {
-        #expect(try applied(OrientationEdit.up.flippedVertically, to: Self.values) == [[180, 220], [100, 140], [20, 60]])
-    }
-
     @Test(arguments: OrientationEdit.allCases)
     func thePreviewRenderIsOriented(edit: OrientationEdit) throws {
         let rendered = try #require(ImageAdjustmentRenderer().render(ImageAdjustmentDescription(), orientation: edit, source: Self.image(Self.values)))
 
         #expect(try Self.grid(rendered) == applied(edit, to: Self.values))
-    }
-
-    // MARK: - Composition
-
-    @Test func rotateRightThenFlipHorizontalEqualsFlipVerticalThenRotateRight() throws {
-        let first = OrientationEdit.up.rotatedRight.flippedHorizontally
-        let second = OrientationEdit.up.flippedVertically.rotatedRight
-
-        #expect(try applied(first, to: Self.values) == applied(second, to: Self.values))
-    }
-
-    @Test(arguments: OrientationEdit.allCases)
-    func swapsDimensionsMatchesTheDisplayedShape(edit: OrientationEdit) throws {
-        let shown = try applied(edit, to: Self.values)
-        #expect(edit.swapsDimensions == (shown.count == 2))
     }
 }

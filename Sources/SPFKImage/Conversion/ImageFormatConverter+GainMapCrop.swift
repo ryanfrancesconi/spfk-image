@@ -4,6 +4,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 
 extension ImageFormatConverter {
     /// Renders gain maps without keeping their intermediates, which are per file.

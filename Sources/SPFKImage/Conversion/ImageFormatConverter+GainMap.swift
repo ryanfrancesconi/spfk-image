@@ -3,6 +3,7 @@
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 
 extension ImageFormatConverter {
     /// 'L008', one 8-bit component: the layout of every gain map measured, Apple's and ISO's.

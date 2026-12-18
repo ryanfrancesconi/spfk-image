@@ -3,6 +3,7 @@
 import CoreImage
 import Foundation
 import SPFKBase
+import SPFKVisualBase
 
 extension ImageAdjustmentRenderer {
     /// The part of `adjustments` that renders before the levels step, so its output is what the

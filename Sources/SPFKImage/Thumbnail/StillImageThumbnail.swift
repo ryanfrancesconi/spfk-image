@@ -5,6 +5,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKVisualBase
 
 /// Downscaled decodes of still images: ImageIO for raster formats, `SVGImage` for SVG and
 /// PDF-compatible Illustrator files.
