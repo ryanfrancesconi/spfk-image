@@ -5,6 +5,7 @@
     import Foundation
     import ImageIO
     import SPFKBase
+    import SPFKBaseTesting
     import SPFKMetadataImage
     import SPFKTesting
     import Testing

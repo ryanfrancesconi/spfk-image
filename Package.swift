@@ -34,6 +34,7 @@ let package = Package(
                 .product(name: "SPFKFileSystem", package: "spfk-filesystem"),
                 .product(name: "SPFKMetadataImage", package: "spfk-metadata-image", condition: .when(platforms: [.macOS])),
                 .product(name: "SPFKTesting", package: "spfk-testing"),
+                .product(name: "SPFKBaseTesting", package: "spfk-base"),
             ]
         ),
     ]

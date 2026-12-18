@@ -4,6 +4,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SPFKBase
+import SPFKBaseTesting
 import SPFKTesting
 import Testing
 import UniformTypeIdentifiers
