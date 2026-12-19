@@ -45,10 +45,9 @@ struct ImageAdjustmentHDRVideoTests {
         reader.add(output)
         try #require(reader.startReading())
 
-        // `copyNextSampleBuffer` blocks its thread on the decoder, so it takes a slot as an encode does.
-        let histogram = await BlockingCallLimiter.shared.run { Self.histogram(of: output) }
+        let (histogram, status) = await FrameReader(reader: reader).histogram()
 
-        try #require(reader.status == .completed)
+        try #require(status == .completed)
         return try Self.luma(histogram: histogram)
     }
 
@@ -137,5 +136,24 @@ struct ImageAdjustmentHDRVideoTests {
         let source = try await Self.luma(ImageAdjustmentDescription())
         let adjusted = try await Self.luma(step.adjustments)
         #expect(adjusted.peak >= source.p999)
+    }
+}
+
+/// Reads every frame on a thread of its own: `copyNextSampleBuffer` blocks its thread on the decoder,
+/// so it takes a slot as an encode does.
+private actor FrameReader: OwnThreadActor {
+    nonisolated let ownThread = OwnThreadExecutor(name: "HDR frame reader", qualityOfService: .userInitiated)
+    private let reader: AVAssetReader
+
+    init(reader: sending AVAssetReader) {
+        self.reader = reader
+    }
+
+    /// The histogram of the reader's one output, and the reader's status after it.
+    func histogram() async -> ([Int], AVAssetReader.Status) {
+        await admitted {
+            let histogram = reader.outputs.first.map { ImageAdjustmentHDRVideoTests.histogram(of: $0) } ?? []
+            return (histogram, reader.status)
+        }
     }
 }

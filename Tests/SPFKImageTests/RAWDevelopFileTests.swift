@@ -16,23 +16,10 @@ import Testing
 /// cooperative thread, as app code's does.
 @Suite(.tags(.file, .rawDevelop), .serialized, .enabled(if: RAWSamples.folder != nil))
 final class RAWDevelopFileTests: BinTestCase {
-    private let quarter = RAWDevelop.Options(scaleFactor: RAWMeasure.scaleFactor)
-
-    private func sample(_ name: String) throws -> URL {
-        try #require(RAWSamples.url(name), "\(name) is not in the samples folder")
-    }
-
-    private func exposure(_ stops: Double) -> ImageAdjustmentDescription {
-        ImageAdjustmentDescription(light: .init(exposure: stops))
-    }
-
-    private func measure(_ url: URL, _ adjustments: ImageAdjustmentDescription = ImageAdjustmentDescription()) throws -> RAWMeasure {
-        try RAWMeasure(RAWDevelop.develop(contentsOf: url, adjustments: adjustments, options: quarter).image)
-    }
-
     // MARK: - isRAW
 
     @Test func theContentDecidesWhatIsRAW() async throws {
+        let bin = bin
         try await BlockingCallLimiter.shared.run {
             #expect(try RAWDevelop.isRAW(contentsOf: sample("DSCF4449.RAF")))
             #expect(try RAWDevelop.isRAW(contentsOf: sample("P1061136.dng")))
@@ -206,25 +193,6 @@ final class RAWDevelopFileTests: BinTestCase {
 
     // MARK: - White balance from a point
 
-    private let half = RAWDevelop.Options(scaleFactor: 0.5)
-
-    /// Red and blue over green, averaged in linear light over a 13 px box centered on `point`.
-    private func chroma(_ image: CIImage, at point: CGPoint) throws -> (red: Double, blue: Double) {
-        let extent = image.extent
-        let center = CGPoint(x: extent.minX + point.x * extent.width, y: extent.minY + (1 - point.y) * extent.height)
-        let box = CGRect(x: center.x - 6, y: center.y - 6, width: 13, height: 13)
-
-        let average = image.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: box)])
-        let space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3))
-
-        var pixel = [Float](repeating: 0, count: 4)
-        RAWMeasure.context.render(
-            average, toBitmap: &pixel, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: space
-        )
-        try #require(pixel[1] > 0)
-        return (Double(pixel[0] / pixel[1]), Double(pixel[2] / pixel[1]))
-    }
-
     @Test func aPickedPointDevelopsGray() async throws {
         try await BlockingCallLimiter.shared.run {
             let url = try sample("P1061136.dng")
@@ -282,40 +250,6 @@ final class RAWDevelopFileTests: BinTestCase {
     }
 
     // MARK: - The RAW section
-
-    private func raw(colorNoise: Double = 0, moire: Double = 0) -> ImageAdjustmentDescription {
-        ImageAdjustmentDescription(raw: .init(colorNoiseReduction: colorNoise, moireReduction: moire))
-    }
-
-    /// The 1024 px center of a full-scale develop, where Apple's develop applies these at full strength.
-    private func center(_ session: RAWDevelop.Session, _ adjustments: ImageAdjustmentDescription) throws -> RAWMeasure {
-        let image = try session.develop(adjustments).image
-        let extent = image.extent
-        let crop = CGRect(x: extent.midX - 512, y: extent.midY - 512, width: 1024, height: 1024).integral
-        return try RAWMeasure(image.cropped(to: crop))
-    }
-
-    /// The mean distance of red and blue, each less green, from their 3x3 neighborhood mean: color speckle.
-    private func chromaHighFrequency(_ m: RAWMeasure) -> Double {
-        func chroma(_ x: Int, _ y: Int, _ channel: Int) -> Float {
-            let i = (y * m.width + x) * 4
-            return m.pixels[i + channel] - m.pixels[i + 1]
-        }
-
-        var sum = 0.0
-        var count = 0
-        for y in 1 ..< m.height - 1 {
-            for x in 1 ..< m.width - 1 {
-                for channel in [0, 2] {
-                    var neighborhood: Float = 0
-                    for dy in -1 ... 1 { for dx in -1 ... 1 { neighborhood += chroma(x + dx, y + dy, channel) } }
-                    sum += Double(abs(chroma(x, y, channel) - neighborhood / 9))
-                    count += 1
-                }
-            }
-        }
-        return sum / Double(count)
-    }
 
     @Test func lessMoireReductionShowsFalseColor() async throws {
         try await BlockingCallLimiter.shared.run {
@@ -407,4 +341,72 @@ final class RAWDevelopFileTests: BinTestCase {
             #expect(try #require(afterward.largestDifference(from: fresh)) <= 1e-5)
         }
     }
+}
+
+// File scope, so the admitted bodies can call them without capturing the suite.
+private let quarter = RAWDevelop.Options(scaleFactor: RAWMeasure.scaleFactor)
+
+private func sample(_ name: String) throws -> URL {
+    try #require(RAWSamples.url(name), "\(name) is not in the samples folder")
+}
+
+private func exposure(_ stops: Double) -> ImageAdjustmentDescription {
+    ImageAdjustmentDescription(light: .init(exposure: stops))
+}
+
+private func measure(_ url: URL, _ adjustments: ImageAdjustmentDescription = ImageAdjustmentDescription()) throws -> RAWMeasure {
+    try RAWMeasure(RAWDevelop.develop(contentsOf: url, adjustments: adjustments, options: quarter).image)
+}
+
+private let half = RAWDevelop.Options(scaleFactor: 0.5)
+
+/// Red and blue over green, averaged in linear light over a 13 px box centered on `point`.
+private func chroma(_ image: CIImage, at point: CGPoint) throws -> (red: Double, blue: Double) {
+    let extent = image.extent
+    let center = CGPoint(x: extent.minX + point.x * extent.width, y: extent.minY + (1 - point.y) * extent.height)
+    let box = CGRect(x: center.x - 6, y: center.y - 6, width: 13, height: 13)
+
+    let average = image.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: box)])
+    let space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3))
+
+    var pixel = [Float](repeating: 0, count: 4)
+    RAWMeasure.context.render(
+        average, toBitmap: &pixel, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: space
+    )
+    try #require(pixel[1] > 0)
+    return (Double(pixel[0] / pixel[1]), Double(pixel[2] / pixel[1]))
+}
+
+private func raw(colorNoise: Double = 0, moire: Double = 0) -> ImageAdjustmentDescription {
+    ImageAdjustmentDescription(raw: .init(colorNoiseReduction: colorNoise, moireReduction: moire))
+}
+
+/// The 1024 px center of a full-scale develop, where Apple's develop applies these at full strength.
+private func center(_ session: RAWDevelop.Session, _ adjustments: ImageAdjustmentDescription) throws -> RAWMeasure {
+    let image = try session.develop(adjustments).image
+    let extent = image.extent
+    let crop = CGRect(x: extent.midX - 512, y: extent.midY - 512, width: 1024, height: 1024).integral
+    return try RAWMeasure(image.cropped(to: crop))
+}
+
+/// The mean distance of red and blue, each less green, from their 3x3 neighborhood mean: color speckle.
+private func chromaHighFrequency(_ m: RAWMeasure) -> Double {
+    func chroma(_ x: Int, _ y: Int, _ channel: Int) -> Float {
+        let i = (y * m.width + x) * 4
+        return m.pixels[i + channel] - m.pixels[i + 1]
+    }
+
+    var sum = 0.0
+    var count = 0
+    for y in 1 ..< m.height - 1 {
+        for x in 1 ..< m.width - 1 {
+            for channel in [0, 2] {
+                var neighborhood: Float = 0
+                for dy in -1 ... 1 { for dx in -1 ... 1 { neighborhood += chroma(x + dx, y + dy, channel) } }
+                sum += Double(abs(chroma(x, y, channel) - neighborhood / 9))
+                count += 1
+            }
+        }
+    }
+    return sum / Double(count)
 }

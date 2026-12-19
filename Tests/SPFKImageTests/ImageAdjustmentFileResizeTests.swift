@@ -47,14 +47,14 @@ final class ImageAdjustmentFileResizeTests {
         context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
         let image = try #require(context.makeImage())
 
-        let metadata = CGImageMetadataCreateMutable()
-        ImageFormatConverter.setPixelDimensions(metadata, width: width, height: height)
-
-        var options: [CFString: Any] = [kCGImagePropertyOrientation: orientation]
-        if let resolution { options.merge([kCGImagePropertyDPIWidth: resolution, kCGImagePropertyDPIHeight: resolution]) { $1 } }
-
         // A HEIC or AVIF encode blocks on Dispatch work.
         try await BlockingCallLimiter.shared.run {
+            let metadata = CGImageMetadataCreateMutable()
+            ImageFormatConverter.setPixelDimensions(metadata, width: width, height: height)
+
+            var options: [CFString: Any] = [kCGImagePropertyOrientation: orientation]
+            if let resolution { options.merge([kCGImagePropertyDPIWidth: resolution, kCGImagePropertyDPIHeight: resolution]) { $1 } }
+
             let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
             CGImageDestinationAddImageAndMetadata(destination, image, metadata, options as CFDictionary)
             #expect(CGImageDestinationFinalize(destination))

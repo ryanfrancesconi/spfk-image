@@ -292,10 +292,11 @@ final class ImageAdjustmentFileRenderTests {
         let source = try await AdjustmentFileFixtures.tagged(.heic, orientation: 6, in: directory)
         let bytes = try Data(contentsOf: source)
         let output = destination(for: source)
+        let brighter = brighter
 
         await #expect(throws: ImageAdjustmentRenderError.readBackMismatch) {
             try await BlockingCallLimiter.shared.run {
-                try self.renderer.renderFile(self.brighter, source: source, destination: output, quality: 0.9, expectedOrientation: 1)
+                try ImageAdjustmentRenderer().renderFile(brighter, source: source, destination: output, quality: 0.9, expectedOrientation: 1)
             }
         }
 

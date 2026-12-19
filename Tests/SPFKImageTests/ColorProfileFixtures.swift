@@ -24,8 +24,9 @@ enum ColorProfileFixtures {
         name: String,
         in directory: URL
     ) async throws -> URL {
-        try await BlockingCallLimiter.shared.run {
-            try makePhoto(in: space, type: type, exifColorSpace: exifColorSpace, iccProfileProperty: iccProfileProperty, name: name, in: directory)
+        let spaceName = space as String
+        return try await BlockingCallLimiter.shared.run {
+            try makePhoto(in: spaceName as CFString, type: type, exifColorSpace: exifColorSpace, iccProfileProperty: iccProfileProperty, name: name, in: directory)
         }
     }
 

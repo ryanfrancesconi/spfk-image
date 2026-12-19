@@ -17,24 +17,6 @@ import Testing
 final class StillImageOrientationTests: BinTestCase {
     private static let edge = 256
 
-    private func sample(_ name: String) throws -> URL {
-        try #require(RAWSamples.url(name), "\(name) is not in the samples folder")
-    }
-
-    private func properties(_ url: URL) throws -> [String: Any] {
-        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
-        return try #require(CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [String: Any])
-    }
-
-    private func storedSize(_ url: URL) throws -> (width: Int, height: Int, tag: Int) {
-        let properties = try properties(url)
-        return try (
-            #require(properties[kCGImagePropertyPixelWidth as String] as? Int),
-            #require(properties[kCGImagePropertyPixelHeight as String] as? Int),
-            properties[kCGImagePropertyOrientation as String] as? Int ?? 1
-        )
-    }
-
     private func make(_ url: URL, embedded: Bool = false, _ fileOrientation: OrientationEdit? = nil) async throws -> CGImage {
         try await BlockingCallLimiter.shared.run {
             try #require(StillImageThumbnail.make(
@@ -212,4 +194,23 @@ final class StillImageOrientationTests: BinTestCase {
         #expect(turned.width == stored.height && turned.height == stored.width)
         #expect(tag8.width == stored8.width && tag8.height == stored8.height)
     }
+}
+
+// File scope, so an admitted body can call them without capturing the suite.
+private func sample(_ name: String) throws -> URL {
+    try #require(RAWSamples.url(name), "\(name) is not in the samples folder")
+}
+
+private func properties(_ url: URL) throws -> [String: Any] {
+    let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+    return try #require(CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [String: Any])
+}
+
+private func storedSize(_ url: URL) throws -> (width: Int, height: Int, tag: Int) {
+    let properties = try properties(url)
+    return try (
+        #require(properties[kCGImagePropertyPixelWidth as String] as? Int),
+        #require(properties[kCGImagePropertyPixelHeight as String] as? Int),
+        properties[kCGImagePropertyOrientation as String] as? Int ?? 1
+    )
 }

@@ -69,9 +69,11 @@ public enum StillImageThumbnail {
             }
         }
 
+        // A CGImageSource is not Sendable, so the body opens its own.
         return await limiter.run {
             autoreleasepool {
-                thumbnail(
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+                return thumbnail(
                     of: source, maxPixelSize: maxPixelSize, allowsEmbeddedThumbnail: allowsEmbeddedThumbnail,
                     fileOrientation: fileOrientation
                 )

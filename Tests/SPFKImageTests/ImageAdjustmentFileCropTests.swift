@@ -34,11 +34,6 @@ final class ImageAdjustmentFileCropTests {
         directory.appendingPathComponent("cropped-\(UUID().uuidString)").appendingPathExtension(source.pathExtension)
     }
 
-    private func properties(_ url: URL) throws -> [String: Any] {
-        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
-        return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
-    }
-
     private func mapSize(_ info: [String: Any]?) throws -> (width: Int, height: Int) {
         let description = try #require(info?[kCGImageAuxiliaryDataInfoDataDescription as String] as? [String: Any])
         return try (#require(description["Width"] as? Int), #require(description["Height"] as? Int))
@@ -84,30 +79,6 @@ final class ImageAdjustmentFileCropTests {
         return total / Double(width * height * 3)
     }
 
-    /// `output`'s image and metadata with `source`'s maps carried as they were, uncropped.
-    @available(macOS 15, iOS 18, *)
-    private func withUncroppedMaps(_ output: URL, from source: URL, formats: [AdjustmentFileFixtures.GainMapFormat]) throws -> URL {
-        let url = directory.appendingPathComponent("control-\(UUID().uuidString)").appendingPathExtension(output.pathExtension)
-        let written = try #require(CGImageSourceCreateWithURL(output as CFURL, nil))
-        let original = try #require(CGImageSourceCreateWithURL(source as CFURL, nil))
-        let type = try #require(CGImageSourceGetType(written))
-        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type, 1, nil))
-        let orientation = try properties(output)[kCGImagePropertyOrientation as String] as? Int ?? 1
-
-        CGImageDestinationAddImageAndMetadata(
-            destination, try #require(CGImageSourceCreateImageAtIndex(written, 0, nil)), CGImageSourceCopyMetadataAtIndex(written, 0, nil),
-            [kCGImagePropertyOrientation: orientation] as CFDictionary
-        )
-
-        for format in formats {
-            let info = try #require(CGImageSourceCopyAuxiliaryDataInfoAtIndex(original, 0, format.auxiliaryType))
-            CGImageDestinationAddAuxiliaryDataInfo(destination, format.auxiliaryType, info)
-        }
-
-        try #require(CGImageDestinationFinalize(destination))
-        return url
-    }
-
     /// A map carried uncropped lights the wrong areas, so the HDR decode is further from the source's.
     @available(macOS 15, iOS 18, *)
     private func expectCroppedMapsFollow(
@@ -138,7 +109,7 @@ final class ImageAdjustmentFileCropTests {
 
         let reference = crop.apply(to: try hdrDecode(source))
         // An AVIF control is an AV1 encode, which blocks its thread on Dispatch work.
-        let control = try await BlockingCallLimiter.shared.run { try withUncroppedMaps(output, from: source, formats: formats) }
+        let control = try await BlockingCallLimiter.shared.run { try withUncroppedMaps(output, from: source, formats: formats, in: directory) }
         let cropped = try hdrDifference(try hdrDecode(output), reference)
         let uncropped = try hdrDifference(try hdrDecode(control), reference)
 
@@ -215,4 +186,36 @@ final class ImageAdjustmentFileCropTests {
         #expect(exif[kCGImagePropertyExifPixelXDimension as String] as? Int == written[kCGImagePropertyPixelWidth as String] as? Int)
         #expect(exif[kCGImagePropertyExifPixelYDimension as String] as? Int == written[kCGImagePropertyPixelHeight as String] as? Int)
     }
+}
+
+// File scope, so an admitted body can call them without capturing the suite.
+private func properties(_ url: URL) throws -> [String: Any] {
+    let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+    return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+}
+
+/// `output`'s image and metadata with `source`'s maps carried as they were, uncropped.
+@available(macOS 15, iOS 18, *)
+private func withUncroppedMaps(
+_ output: URL, from source: URL, formats: [AdjustmentFileFixtures.GainMapFormat], in directory: URL
+) throws -> URL {
+    let url = directory.appendingPathComponent("control-\(UUID().uuidString)").appendingPathExtension(output.pathExtension)
+    let written = try #require(CGImageSourceCreateWithURL(output as CFURL, nil))
+    let original = try #require(CGImageSourceCreateWithURL(source as CFURL, nil))
+    let type = try #require(CGImageSourceGetType(written))
+    let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type, 1, nil))
+    let orientation = try properties(output)[kCGImagePropertyOrientation as String] as? Int ?? 1
+
+    CGImageDestinationAddImageAndMetadata(
+        destination, try #require(CGImageSourceCreateImageAtIndex(written, 0, nil)), CGImageSourceCopyMetadataAtIndex(written, 0, nil),
+        [kCGImagePropertyOrientation: orientation] as CFDictionary
+    )
+
+    for format in formats {
+        let info = try #require(CGImageSourceCopyAuxiliaryDataInfoAtIndex(original, 0, format.auxiliaryType))
+        CGImageDestinationAddAuxiliaryDataInfo(destination, format.auxiliaryType, info)
+    }
+
+    try #require(CGImageDestinationFinalize(destination))
+    return url
 }
