@@ -156,6 +156,15 @@ struct ImageAdjustmentGrainTests {
         #expect(differingFraction(first, second) > 0.5)
     }
 
+    /// A still taken from a video renders with its frame's seed.
+    @Test func renderPassesItsSeedOn() throws {
+        let source = try flat(128)
+        let adjustments = ImageAdjustmentDescription(grain: .init(amount: 1))
+        let rendered = try #require(ImageAdjustmentRenderer().render(adjustments, source: source, grainSeed: 7))
+
+        #expect(try bytes(rendered) == bytes(try render(adjustments, source, seed: 7)))
+    }
+
     @Test func aSeedRepeats() throws {
         let source = try flat(128)
         let adjustments = ImageAdjustmentDescription(grain: .init(amount: 1, size: 0.5))

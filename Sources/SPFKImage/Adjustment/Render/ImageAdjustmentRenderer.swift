@@ -46,7 +46,8 @@ public struct ImageAdjustmentRenderer: Sendable {
     /// With `region`, only that part of the cropped, oriented output renders, in its pixels with the
     /// origin at the top left, expanded to whole pixels and limited to the output. The adjustments
     /// still see the whole kept area, so a region matches the same part cut from a full render.
-    /// `sourceScale` is computed from the uncropped `source`.
+    /// `sourceScale` is computed from the uncropped `source`. `grainSeed` is
+    /// ``apply(_:to:sourceScale:grainSeed:)``'s.
     ///
     /// Eager (`deferred: false`), so the cost lands here rather than wherever the image is first drawn.
     public func render(
@@ -55,11 +56,12 @@ public struct ImageAdjustmentRenderer: Sendable {
         cropEdit: CropEdit = CropEdit(),
         source: CGImage,
         sourceScale: Double = 1,
+        grainSeed: Int64 = 0,
         region: CGRect? = nil
     ) -> CGImage? {
         autoreleasepool {
             let cropped = cropEdit.apply(to: CIImage(cgImage: source))
-            let adjusted = Self.apply(adjustments, to: cropped, sourceScale: sourceScale)
+            let adjusted = Self.apply(adjustments, to: cropped, sourceScale: sourceScale, grainSeed: grainSeed)
             let output = orientation.apply(to: adjusted)
             let rendered = region.map { Self.coreImageRect(topLeft: $0, in: output.extent) } ?? output.extent
 
