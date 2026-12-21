@@ -43,51 +43,12 @@ public struct ImageFormatConverter: Sendable {
 
         var converted = source
 
-        if converted.output.exists {
-            switch converted.options.conflictScheme {
-            case .overwrite:
-                break
-
-            case .error:
-                throw ImageConversionError.outputExists(converted.output)
-
-            case .unique:
-                converted.output = FileSystem.nextAvailableURL(converted.output)
-            }
-        }
-
-        let workDirectory = try FileManager.default.url(
-            for: .itemReplacementDirectory,
-            in: .userDomainMask,
-            appropriateFor: converted.output,
-            create: true
-        )
-
-        defer { try? FileManager.default.removeItem(at: workDirectory) }
-
-        let written = workDirectory.appending(component: converted.output.lastPathComponent, directoryHint: .notDirectory)
-
-        try await BlockingCallLimiter.shared.run {
-            try Task.checkCancellation()
-
-            try autoreleasepool {
-                try write(to: written, type: type)
-            }
-        }
-
-        #if os(macOS)
-            if converted.options.metadata.copiesFinderTags {
-                try (source.originalInput ?? source.input).copyFinderTags(to: written)
-            }
-        #endif
-
-        try Task.checkCancellation()
-
-        if converted.output.exists {
-            // New metadata only, or the replaced file's own Finder tags survive into its replacement.
-            _ = try FileManager.default.replaceItemAt(converted.output, withItemAt: written, options: .usingNewMetadataOnly)
-        } else {
-            try FileManager.default.moveItem(at: written, to: converted.output)
+        converted.output = try await ImageFilePlacement.place(
+            at: source.output,
+            conflictScheme: source.options.conflictScheme,
+            finderTagsSource: source.options.metadata.copiesFinderTags ? source.originalInput ?? source.input : nil
+        ) { url in
+            try write(to: url, type: type)
         }
 
         return converted

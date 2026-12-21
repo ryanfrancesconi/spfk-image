@@ -129,42 +129,13 @@ extension ImageFormatConverter {
             throw ImageConversionError.unwritableType(type.identifier)
         }
 
-        var options: [CFString: Any] = [
-            kCGImageDestinationLossyCompressionQuality: source.options.quality,
-            kCGImagePropertyOrientation: 1,
-        ]
-        options.merge(Self.resolutionProperties(source.options.resolution)) { $1 }
-
-        if !Self.carriesMetadata(type) {
-            // A type that keeps no metadata can refuse the image when metadata comes with it, as HEIF sequences do.
-            CGImageDestinationAddImageAndMetadata(destination, cgImage, nil, options as CFDictionary)
-        } else if source.options.metadata == .stripAll {
-            // Properties rather than metadata, which cannot name Apple's headroom keys alone.
-            options.merge(Self.headroomProperties(properties)) { $1 }
-
-            if let value = Self.exifColorSpace(for: cgImage.colorSpace) {
-                options[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifColorSpace: value]
-            }
-
-            CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
-        } else {
+        try Self.add(
+            cgImage, to: destination, type: type, options: source.options, sourceSpace: sourceSpace,
+            headroom: Self.headroomProperties(properties)
+        ) {
             let metadata = try Self.copiedMetadata(imageSource, index: index, overlay: overlayMetadata()) ?? CGImageMetadataCreateMutable()
-
-            CGImageMetadataSetValueMatchingImageProperty(
-                metadata, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, 1 as CFNumber
-            )
             fitMetadata(metadata, properties: properties, written: PixelSize(width: cgImage.width, height: cgImage.height))
-            Self.setColorSpace(metadata, written: cgImage.colorSpace, source: sourceSpace)
-            Self.setResolution(metadata, source.options.resolution)
-
-            if source.options.metadata == .copyAllExceptLocation {
-                options[kCGImageMetadataShouldExcludeGPS] = true
-
-                // The exclusion leaves a GPS field in the `exifEX` namespace.
-                Self.removeLocation(from: metadata)
-            }
-
-            CGImageDestinationAddImageAndMetadata(destination, cgImage, metadata, options as CFDictionary)
+            return metadata
         }
 
         if Self.gainMapTypeIdentifiers.contains(type.identifier) {
@@ -179,6 +150,58 @@ extension ImageFormatConverter {
         }
 
         guard CGImageDestinationFinalize(destination) else { throw ImageConversionError.encodeFailed(type.identifier) }
+    }
+
+    /// Adds an upright `image` to `destination` with orientation 1, the quality and resolution of `conversion`, and
+    /// what its metadata scheme keeps of `metadata`, which is asked for only when some is written.
+    ///
+    /// - Parameter sourceSpace: the space the pixels were decoded in, before any conversion.
+    /// - Parameter headroom: ``headroomProperties(_:)``, kept under Strip All.
+    static func add(
+        _ image: CGImage,
+        to destination: CGImageDestination,
+        type: UTType,
+        options conversion: ImageConversionOptions,
+        sourceSpace: CGColorSpace?,
+        headroom: [CFString: Any] = [:],
+        metadata: () throws -> CGMutableImageMetadata
+    ) rethrows {
+        var options: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: conversion.quality,
+            kCGImagePropertyOrientation: 1,
+        ]
+        options.merge(resolutionProperties(conversion.resolution)) { $1 }
+
+        if !carriesMetadata(type) {
+            // A type that keeps no metadata can refuse the image when metadata comes with it, as HEIF sequences do.
+            CGImageDestinationAddImageAndMetadata(destination, image, nil, options as CFDictionary)
+        } else if conversion.metadata == .stripAll {
+            // Properties rather than metadata, which cannot name Apple's headroom keys alone.
+            options.merge(headroom) { $1 }
+
+            if let value = exifColorSpace(for: image.colorSpace) {
+                options[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifColorSpace: value]
+            }
+
+            CGImageDestinationAddImage(destination, image, options as CFDictionary)
+        } else {
+            let metadata = try metadata()
+
+            CGImageMetadataSetValueMatchingImageProperty(
+                metadata, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, 1 as CFNumber
+            )
+            setColorSpace(metadata, written: image.colorSpace, source: sourceSpace)
+            setResolution(metadata, conversion.resolution)
+
+            if conversion.metadata == .copyAllExceptLocation {
+                options[kCGImageMetadataShouldExcludeGPS] = true
+
+                // The exclusion leaves a GPS field in the `exifEX` namespace.
+                removeLocation(from: metadata)
+            }
+
+            CGImageDestinationAddImageAndMetadata(destination, image, metadata, options as CFDictionary)
+        }
     }
 
     /// The written size in EXIF when it differs from the source's displayed size, and the face regions moved

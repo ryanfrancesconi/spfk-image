@@ -55,7 +55,26 @@ extension ImageFormatConverter {
         overlay: CGImageMetadata? = nil,
         fit: (CGMutableImageMetadata) -> Void = { _ in }
     ) throws -> (exif: Data?, xmp: Data?) {
-        guard scheme != .stripAll else {
+        // A source holding no metadata still gains the written size and color space.
+        let metadata = scheme == .stripAll
+            ? nil : copiedMetadata(imageSource, index: index, overlay: overlay) ?? CGImageMetadataCreateMutable()
+
+        return try encoderMetadata(
+            metadata, size: size, resolution: resolution, type: type, excludesLocation: scheme == .copyAllExceptLocation, fit: fit
+        )
+    }
+
+    /// `metadata` as an EXIF block and an XMP packet, stating orientation 1, `size` and any `resolution`, after
+    /// `fit`. With nil `metadata`, only the resolution.
+    static func encoderMetadata(
+        _ metadata: CGMutableImageMetadata?,
+        size: PixelSize,
+        resolution: Double?,
+        type: UTType,
+        excludesLocation: Bool,
+        fit: (CGMutableImageMetadata) -> Void
+    ) throws -> (exif: Data?, xmp: Data?) {
+        guard let metadata else {
             // The resolution asked for is all that is written.
             guard let resolution else { return (nil, nil) }
 
@@ -63,9 +82,6 @@ extension ImageFormatConverter {
             setResolution(metadata, resolution)
             return try (exifBlock(metadata, type: type), nil)
         }
-
-        // A source holding no metadata still gains the written size and color space.
-        let metadata = copiedMetadata(imageSource, index: index, overlay: overlay) ?? CGImageMetadataCreateMutable()
 
         let values: [(dictionary: CFString, key: CFString, value: Int)] = [
             (kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, 1),
@@ -81,7 +97,7 @@ extension ImageFormatConverter {
 
         setResolution(metadata, resolution)
 
-        if scheme == .copyAllExceptLocation {
+        if excludesLocation {
             removeLocation(from: metadata)
         }
 
