@@ -35,6 +35,8 @@ conversion over Core Image and ImageIO.
   the source's metadata. It writes the types ImageIO can write, plus any type an `ImageFileEncoder`
   is supplied for, such as [spfk-webp](https://github.com/ryanfrancesconi/spfk-webp) and
   [spfk-jxl](https://github.com/ryanfrancesconi/spfk-jxl).
+- Writing a decoded image, such as a video frame, with capture date, location and camera as EXIF
+  (`StillImageWriter`), under the same options as a conversion
 
 ## Concurrency
 
