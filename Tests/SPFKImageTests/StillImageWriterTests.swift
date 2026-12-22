@@ -218,6 +218,22 @@ final class StillImageWriterTests: BinTestCase {
         #expect(try size(existing) == [64, 48])
     }
 
+    @Test func aWriteFailingPartwayKeepsTheFileItWasReplacing() async throws {
+        let existing = bin.appending(component: "still.jpg", directoryHint: .notDirectory)
+        let contents = Data("existing".utf8)
+        try contents.write(to: existing)
+
+        await #expect(throws: ImageConversionError.renderFailed) {
+            try await ImageFilePlacement.place(at: existing, conflictScheme: .overwrite, finderTagsSource: nil) { url in
+                try Data("half".utf8).write(to: url)
+                throw ImageConversionError.renderFailed
+            }
+        }
+
+        #expect(try Data(contentsOf: existing) == contents)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: bin.path) == ["still.jpg"])
+    }
+
     #if os(macOS)
     @Test func finderTagsAreCopiedUnlessStripped() async throws {
         let tagged = try ConversionFixtures.fields(orientation: 1, in: bin)

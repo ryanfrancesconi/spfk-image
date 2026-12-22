@@ -4,14 +4,16 @@ import Foundation
 import SPFKBase
 import SPFKFileSystem
 
-/// Puts one written image in place, for ``ImageFormatConverter`` and ``StillImageWriter``.
-enum ImageFilePlacement {
+/// Puts one written image in place, for ``ImageFormatConverter``, ``StillImageWriter`` and a caller with its own encoder.
+public enum ImageFilePlacement {
     /// Runs `write` in a ``BlockingCallLimiter`` slot against a temporary file, then moves that file to `output`,
     /// so an output is never half-written and a failed or cancelled write leaves an existing one alone.
     ///
+    /// Only the disk is checked, so concurrent writers must have settled their names apart.
+    ///
     /// - Parameter finderTagsSource: the file whose Finder tags the output takes, nil for none.
     /// - Returns: the URL written, renamed by a `.unique` conflict.
-    static func place(
+    public static func place(
         at output: URL,
         conflictScheme: FileConflictScheme,
         finderTagsSource: URL?,
