@@ -19,12 +19,10 @@ conversion over Core Image and ImageIO.
   - Selective Color across six hue bands, Black & White mixed from the same six bands, and Color
     Grading of shadows, midtones and highlights
   - Detail (sharpness, definition, noise reduction), Vignette and Grain
-  - White balance from an image's near-gray pixels or a sampled point, and Auto Adjust, which
-    balances white and then takes vibrance, highlights, shadows and Levels from Core Image's
-    automatic enhancement
+  - White balance from an image's near-gray pixels or a sampled point, and Auto Adjust
   - Wide-gamut and HDR color, and transparency, kept through the chain
-- RAW develop through `CIRAWFilter`, with exposure, white balance and noise reduction applied in
-  the develop to recover highlights a decoded image has already clipped
+- RAW develop through `CIRAWFilter`, with exposure, white balance, noise and moiré reduction, and
+  lens correction applied in the develop to recover highlights a decoded image has already clipped
 - Rotation and flip as a pending edit, written into a file's orientation tag or rendered upright
 - How a photo was captured (RAW, HDR, Portrait, Live Photo), read from metadata without decoding
 - A flatten that puts a transparent picture on a light or dark background, chosen from its ink
