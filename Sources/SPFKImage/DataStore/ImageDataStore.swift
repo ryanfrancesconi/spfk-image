@@ -102,9 +102,9 @@ extension ImageDataStore {
     public func insert(_ type: CachedImageType, cgImage: CGImage, for url: URL) throws {
         switch type {
         case .thumbnail:
-            try insertThumbnail(cgImage: cgImage, url: url, at: thumbnailURL(for: url.sha256))
+            try insertThumbnail(cgImage: cgImage, url: url, at: thumbnailURL(for: url.cacheKey))
         case let .thumbnailVariant(variant):
-            try insertThumbnail(cgImage: cgImage, url: url, at: thumbnailURL(for: url.sha256, variant: variant))
+            try insertThumbnail(cgImage: cgImage, url: url, at: thumbnailURL(for: url.cacheKey, variant: variant))
         case .fullQuality:
             try insertPrimary(cgImage: cgImage, url: url)
         }
@@ -115,7 +115,7 @@ extension ImageDataStore {
     /// Thumbnail reads run off the actor, so many proceed at once. Every thumbnail write replaces
     /// the file atomically, so a read finds the whole file or none.
     @concurrent public nonisolated func fetch(_ type: CachedImageType, for url: URL) async -> CGImage? {
-        let key = url.sha256
+        let key = url.cacheKey
 
         switch type {
         case .thumbnail:
@@ -145,7 +145,7 @@ extension ImageDataStore {
     /// in-place render, or a library the user edits in other apps -- compares this against the
     /// file's own modification date and discards the entry when the file is newer.
     public func cacheDate(_ type: CachedImageType, for url: URL) -> Date? {
-        let key = url.sha256
+        let key = url.cacheKey
 
         let fileURL: URL?
         switch type {
@@ -166,11 +166,11 @@ extension ImageDataStore {
 
     /// Returns true if a thumbnail exists for the URL (does not load it).
     public func exists(url: URL) -> Bool {
-        FileManager.default.fileExists(atPath: thumbnailURL(for: url.sha256).path)
+        FileManager.default.fileExists(atPath: thumbnailURL(for: url.cacheKey).path)
     }
 
     public func delete(url: URL) {
-        deleteFiles(for: url.sha256)
+        deleteFiles(for: url.cacheKey)
     }
 
     public func deleteAll() {
@@ -208,8 +208,8 @@ extension ImageDataStore {
     /// renamed, so the stamp cannot reach another key sharing the entry through a hardlink, and
     /// staged beside the destination so a concurrent thumbnail read never sees a partial copy.
     public func rekey(from oldURL: URL, to newURL: URL) throws {
-        let oldKey = oldURL.sha256
-        let newKey = newURL.sha256
+        let oldKey = oldURL.cacheKey
+        let newKey = newURL.cacheKey
 
         guard oldKey != newKey else { return }
 
@@ -265,7 +265,7 @@ extension ImageDataStore {
 
     @discardableResult
     public func prune(activeURLs: Set<URL>) -> Int {
-        prune(activeKeys: Set(activeURLs.map(\.sha256)))
+        prune(activeKeys: Set(activeURLs.map(\.cacheKey)))
     }
 
     @discardableResult
@@ -293,7 +293,7 @@ extension ImageDataStore {
 
 extension ImageDataStore {
     private func insertThumbnail(cgImage: CGImage, url: URL, at destURL: URL) throws {
-        let key = url.sha256
+        let key = url.cacheKey
 
         let fingerprint = cgImage.fingerprint
         let existingURL = fingerprint.flatMap { thumbnailFingerprintCache[$0] }
@@ -330,7 +330,7 @@ extension ImageDataStore {
         // and size a PNG takes. Both are extensions every lookup probes.
         let hasAlpha = ![CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(cgImage.alphaInfo)
         let storedType: UTType = hasAlpha ? .png : .jpeg
-        let key = url.sha256
+        let key = url.cacheKey
         let ext = storedType.preferredFilenameExtension ?? (storedType == .png ? "png" : "jpeg")
         let destURL = primaryURL(for: key, ext: ext)
 

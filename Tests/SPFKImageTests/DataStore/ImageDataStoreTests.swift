@@ -109,7 +109,7 @@ final class ImageDataStoreTests: BinTestCase {
         let pngImage = try syntheticImage(utType: .png)
         try await insertBoth(store, cgImage: pngImage, url: url)
 
-        let key = url.sha256
+        let key = url.cacheKey
         let shard = String(key.prefix(2))
         let jpgURL = bin.appendingPathComponent("Data/Image/\(shard)/\(key)_full.jpeg")
         #expect(!FileManager.default.fileExists(atPath: jpgURL.path))
@@ -251,8 +251,8 @@ final class ImageDataStoreTests: BinTestCase {
         try await store.insert(.thumbnail, cgImage: image, for: url1)
         try await store.insert(.thumbnail, cgImage: image, for: url2)
 
-        let key1 = url1.sha256
-        let key2 = url2.sha256
+        let key1 = url1.cacheKey
+        let key2 = url2.cacheKey
         let shard1 = String(key1.prefix(2))
         let shard2 = String(key2.prefix(2))
         let file1 = bin.appendingPathComponent("Data/Image/\(shard1)/\(key1)_thumb.png")
@@ -280,8 +280,8 @@ final class ImageDataStoreTests: BinTestCase {
         try await store.insert(.fullQuality, cgImage: image, for: url1)
         try await store.insert(.fullQuality, cgImage: image, for: url2)
 
-        let key1 = url1.sha256
-        let key2 = url2.sha256
+        let key1 = url1.cacheKey
+        let key2 = url2.cacheKey
         let shard1 = String(key1.prefix(2))
         let shard2 = String(key2.prefix(2))
         let file1 = bin.appendingPathComponent("Data/Image/\(shard1)/\(key1)_full.jpeg")
@@ -309,8 +309,8 @@ final class ImageDataStoreTests: BinTestCase {
         try await store.insert(.thumbnail, cgImage: imageA, for: url1)
         try await store.insert(.thumbnail, cgImage: imageB, for: url2)
 
-        let key1 = url1.sha256
-        let key2 = url2.sha256
+        let key1 = url1.cacheKey
+        let key2 = url2.cacheKey
         let shard1 = String(key1.prefix(2))
         let shard2 = String(key2.prefix(2))
         let file1 = bin.appendingPathComponent("Data/Image/\(shard1)/\(key1)_thumb.png")
@@ -410,7 +410,7 @@ final class ImageDataStoreTests: BinTestCase {
     }
 
     private func storedPrimaryExtensions(for url: URL) -> [String] {
-        let key = url.sha256
+        let key = url.cacheKey
         let shard = bin.appendingPathComponent("Data/Image/\(key.prefix(2))")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: shard.path)) ?? []
         return names.filter { $0.hasPrefix("\(key)_full.") }.map { ($0 as NSString).pathExtension }

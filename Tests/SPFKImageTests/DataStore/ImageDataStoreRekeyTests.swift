@@ -101,10 +101,10 @@ final class ImageDataStoreRekeyTests: BinTestCase {
 
         try await store.rekey(from: old, to: new)
 
-        let shard = store.shardedDirectory.shardURL(for: new.sha256)
+        let shard = store.shardedDirectory.shardURL(for: new.cacheKey)
         let names = try FileManager.default.contentsOfDirectory(atPath: shard.path)
             .filter { !$0.hasPrefix(".") }
-        let newKey = new.sha256
+        let newKey = new.cacheKey
 
         #expect(names.allSatisfy { $0.hasPrefix(newKey) }, "Unexpected files in the shard: \(names)")
         #expect(names.count == 2)
