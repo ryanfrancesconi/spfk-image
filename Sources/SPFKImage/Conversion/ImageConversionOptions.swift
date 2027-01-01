@@ -96,7 +96,8 @@ public struct ImageConversionOptions: Codable, Hashable, Sendable {
         return min(1, max(0, quality))
     }
 
-    private static func sanitized(resolution: Double?) -> Double? {
+    /// `resolution`, or nil when it is outside ``resolutionRange``.
+    public static func sanitized(resolution: Double?) -> Double? {
         guard let resolution, resolution.isFinite, resolutionRange.contains(resolution) else { return nil }
         return resolution
     }
